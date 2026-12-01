@@ -32,4 +32,4 @@ CNN пока не обучена: приложение честно показы
 
 - [Аудит данных XLS-R](audio_deepfake_detector/notebooks/09_xlsr_data_audit.ipynb)
 - [Обучение XLS-R](audio_deepfake_detector/notebooks/10_xlsr_train.ipynb)
-- [Оценка XLS-R](audio_deepfake_detector/notebooks/11_xlsr_evaluate.ipynb)
+- [Оценка XLS-R и диагностическое сравнение с CNN на тех же REAL/RVC файлах](audio_deepfake_detector/notebooks/11_xlsr_evaluate.ipynb)

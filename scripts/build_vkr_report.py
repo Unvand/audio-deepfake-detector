@@ -56,10 +56,28 @@ def append_summary(markdown: str, summary: str) -> str:
     if marker in markdown:
         return markdown
     lines = summary.strip().splitlines()
-    if not lines or not lines[0].startswith(("# Независимая оценка ", "# Внешняя оценка ", "# Исследование причин снижения качества")):
+    if not lines or not lines[0].startswith(("# Независимая оценка ", "# Внешняя оценка ", "# Внешнее диагностическое сравнение ", "# Исследование причин снижения качества")):
         raise ValueError("Ожидается отчёт оценки или диагностики")
     nested = "\n".join("#" + line if line.startswith("#") else line for line in lines)
     return markdown.rstrip() + f"\n\n{marker}\n{nested}\n"
+
+
+def attach_evaluation_figures(summary: str, source: Path, destination: Path) -> str:
+    """Скопировать обезличенные графики оценки для Markdown и DOCX."""
+    digest = hashlib.sha256(summary.strip().encode()).hexdigest()[:12]
+    for name in ("xlsr_confusion", "cnn_confusion"):
+        relative = f"plots/{name}.png"
+        if f"({relative})" not in summary:
+            continue
+        figure = source.parent / relative
+        if not figure.is_file():
+            raise FileNotFoundError(f"Нет графика для отчёта: {figure}")
+        target_name = f"vkr_external_{digest}_{name}.png"
+        target = destination / target_name
+        if not target.exists():
+            shutil.copyfile(figure, target)
+        summary = summary.replace(f"({relative})", f"({target_name})")
+    return summary
 
 
 def main() -> None:
@@ -72,8 +90,10 @@ def main() -> None:
     source = DOCS / "VKR_EXPERIMENT_LOG.md"
     markdown = source.read_text(encoding="utf-8")
     if args.append_evaluation:
+        summary = args.append_evaluation.read_text(encoding="utf-8")
+        summary = attach_evaluation_figures(summary, args.append_evaluation, DOCS)
         markdown = append_summary(
-            markdown, args.append_evaluation.read_text(encoding="utf-8")
+            markdown, summary
         )
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
