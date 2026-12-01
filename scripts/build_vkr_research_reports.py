@@ -1,0 +1,171 @@
+"""Пересобрать два отчёта ВКР из Markdown и обезличенных числовых данных."""
+
+from __future__ import annotations
+
+import csv
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+os.environ.setdefault("MPLCONFIGDIR", "/tmp/vkr_matplotlib")
+
+from docx import Document
+from docx.enum.section import WD_ORIENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Cm, Pt
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
+
+ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+EVIDENCE = DOCS / "evidence"
+FIGURES = DOCS / "generated"
+
+
+def generate_figures() -> None:
+    """Строить рисунки только из сохранённых чисел проверенных запусков."""
+    FIGURES.mkdir(exist_ok=True)
+    with (EVIDENCE / "xlsr_baseline_history_summary.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    verified = json.loads((EVIDENCE / "verified_metrics.json").read_text(encoding="utf-8"))
+    assert len(rows) == 15
+    assert max(rows, key=lambda x: float(x["validation_source_f1"]))["epoch"] == "11"
+    epochs = [int(row["epoch"]) for row in rows]
+    figure = Figure(figsize=(8, 8), layout="constrained")
+    FigureCanvasAgg(figure)
+    axes = figure.subplots(3, 1, sharex=True)
+    for key, label in (("train_loss", "Train"), ("validation_loss", "Validation")):
+        axes[0].plot(epochs, [float(row[key]) for row in rows], marker="o", label=label)
+    axes[0].set_ylabel("Потери")
+    axes[0].legend()
+    for axis, key, ylabel in ((axes[1], "validation_source_f1", "F1"), (axes[2], "validation_source_eer", "EER")):
+        axis.plot(epochs, [float(row[key]) for row in rows], marker="o")
+        axis.set_ylabel(ylabel)
+    axes[2].set_xlabel("Эпоха")
+    for axis in axes:
+        axis.grid(alpha=0.25)
+    figure.savefig(FIGURES / "xlsr_training.png", dpi=160)
+
+    for model in ("cnn", "xlsr"):
+        counts = verified[model]["external_confusion"]
+        figure = Figure(figsize=(5, 4), layout="constrained")
+        FigureCanvasAgg(figure)
+        axis = figure.subplots()
+        axis.imshow(counts, vmin=0, vmax=4, cmap="Blues")
+        axis.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["REAL", "FAKE"], yticklabels=["REAL", "FAKE"], xlabel="Прогноз", ylabel="Истинный класс", title=f"{model.upper()}: 8 внешних записей")
+        for i in range(2):
+            for j in range(2):
+                axis.text(j, i, str(counts[i][j]), ha="center", va="center", fontsize=16)
+        figure.savefig(FIGURES / f"{model}_external_confusion.png", dpi=160)
+
+    figure = Figure(figsize=(7.7, 4.5), layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    labels = ["RuASD validation", "RuASD test_unseen", "8 REAL/RVC файлов"]
+    x = range(3)
+    for shift, model, label in ((-0.19, "cnn", "CNN"), (0.19, "xlsr", "XLS-R")):
+        values = [verified[model]["validation_best_source_f1"] if model == "xlsr" else verified[model]["validation_source_f1"], verified[model]["test_unseen_source_f1"], verified[model]["external_source_f1"]]
+        axis.bar([n + shift for n in x], values, width=0.36, label=label)
+    axis.set(xticks=list(x), xticklabels=labels, ylabel="F1 исходных записей", ylim=(0, 1.08))
+    axis.legend()
+    axis.grid(axis="y", alpha=0.2)
+    figure.savefig(FIGURES / "model_comparison.png", dpi=160)
+
+    with (EVIDENCE / "xlsr_test_unseen_roc.csv").open(newline="") as stream:
+        roc = list(csv.DictReader(stream))
+    figure = Figure(figsize=(5.8, 5.2), layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    axis.plot([float(row["fpr"]) for row in roc], [float(row["tpr"]) for row in roc], label="XLS-R, ROC-AUC=0,974167")
+    axis.plot([0, 1], [0, 1], linestyle="--", color="gray", label="Случайный порядок")
+    axis.set(xlabel="Доля ложных тревог (FPR)", ylabel="Доля обнаруженных FAKE (TPR)", title="RuASD test_unseen, исходные записи")
+    axis.legend()
+    axis.grid(alpha=0.2)
+    figure.savefig(FIGURES / "xlsr_test_roc.png", dpi=160)
+
+
+def _style_docx(path: Path, landscape: bool) -> None:
+    document = Document(path)
+    for section in document.sections:
+        section.page_width, section.page_height = Cm(21), Cm(29.7)
+        if landscape:
+            section.orientation = WD_ORIENT.LANDSCAPE
+            section.page_width, section.page_height = Cm(29.7), Cm(21)
+        section.left_margin = Cm(3)
+        section.right_margin = Cm(1.5)
+        section.top_margin = section.bottom_margin = Cm(2)
+        footer = section.footer.paragraphs[0]
+        footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        field = OxmlElement("w:fldSimple")
+        field.set(qn("w:instr"), "PAGE")
+        footer._p.append(field)
+    for body_name in ("Normal", "Body Text", "First Paragraph"):
+        body = document.styles[body_name]
+        body.font.name = "Times New Roman"
+        body.font.size = Pt(14)
+        body.paragraph_format.line_spacing = 1.5
+        body.paragraph_format.first_line_indent = Cm(1.25)
+    for name, size in (("Title", 16), ("Heading 1", 15), ("Heading 2", 14), ("Heading 3", 14)):
+        if name not in document.styles:
+            continue
+        style = document.styles[name]
+        style.font.name = "Times New Roman"
+        style.font.size = Pt(size)
+        style.font.bold = True
+        style.paragraph_format.space_before = Pt(8)
+        style.paragraph_format.space_after = Pt(5)
+        style.paragraph_format.first_line_indent = Cm(0)
+    for paragraph in document.paragraphs:
+        if paragraph.style.name in {"Normal", "Body Text", "First Paragraph"}:
+            paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    for table in document.tables:
+        table.autofit = True
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    paragraph.paragraph_format.first_line_indent = Cm(0)
+                    paragraph.paragraph_format.line_spacing = 1.0
+                    for run in cell._tc.xpath(".//w:r"):
+                        props = run.find(qn("w:rPr"))
+                        if props is None:
+                            props = OxmlElement("w:rPr")
+                            run.insert(0, props)
+                        fonts = props.find(qn("w:rFonts"))
+                        if fonts is None:
+                            fonts = OxmlElement("w:rFonts")
+                            props.append(fonts)
+                        fonts.set(qn("w:ascii"), "Times New Roman")
+                        fonts.set(qn("w:hAnsi"), "Times New Roman")
+                        size = props.find(qn("w:sz"))
+                        if size is None:
+                            size = OxmlElement("w:sz")
+                            props.append(size)
+                        size.set(qn("w:val"), str(18 if landscape else 20))
+    document.save(path)
+
+
+def build_one(name: str, landscape: bool) -> None:
+    if shutil.which("pandoc") is None:
+        raise RuntimeError("Для Word-экспорта требуется Pandoc")
+    source = DOCS / f"{name}.md"
+    output = DOCS / f"{name}.docx"
+    with tempfile.TemporaryDirectory() as directory:
+        temp = Path(directory) / "output.docx"
+        subprocess.run(["pandoc", str(source), "--from=markdown", "--to=docx", "--metadata=lang:ru-RU", f"--resource-path={DOCS}:{FIGURES}", "--output", str(temp)], check=True)
+        _style_docx(temp, landscape)
+        shutil.copyfile(temp, output)
+
+
+def main() -> None:
+    generate_figures()
+    build_one("VKR_EXPERIMENT_RESULTS", landscape=False)
+    build_one("VKR_DATASET_RESEARCH", landscape=True)
+
+
+if __name__ == "__main__":
+    main()

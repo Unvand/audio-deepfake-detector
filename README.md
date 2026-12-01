@@ -22,6 +22,8 @@ python main.py
 - [Внешняя оценка CNN на своих REAL/FAKE записях](audio_deepfake_detector/notebooks/07_external_audio_evaluation.ipynb)
 - [Диагностика обобщения CNN](audio_deepfake_detector/notebooks/08_diagnose_cnn_generalization.ipynb)
 - [Журнал экспериментов ВКР](docs/VKR_EXPERIMENT_LOG.md) · [Отчёт Word](docs/VKR_EXPERIMENT_REPORT.docx)
+- [Сверенные результаты экспериментов](docs/VKR_EXPERIMENT_RESULTS.md) · [Word](docs/VKR_EXPERIMENT_RESULTS.docx)
+- [Исследование датасетов и RVC](docs/VKR_DATASET_RESEARCH.md) · [Word](docs/VKR_DATASET_RESEARCH.docx) · [План следующего обучения](docs/VKR_TRAINING_IMPROVEMENT_PLAN.md)
 
 Тема переключается кнопкой «Тема» рядом с кнопкой анализа и сохраняется между
 запусками. Локальные окна «Руководство пользователя» и «О программе» доступны
@@ -33,3 +35,5 @@ CNN пока не обучена: приложение честно показы
 - [Аудит данных XLS-R](audio_deepfake_detector/notebooks/09_xlsr_data_audit.ipynb)
 - [Обучение XLS-R](audio_deepfake_detector/notebooks/10_xlsr_train.ipynb)
 - [Оценка XLS-R и диагностическое сравнение с CNN на тех же REAL/RVC файлах](audio_deepfake_detector/notebooks/11_xlsr_evaluate.ipynb)
+
+Новые Word-отчёты воспроизводятся из Markdown и обезличенных чисел командой `python scripts/build_vkr_research_reports.py` (нужны `pandoc`, `python-docx`, `matplotlib`). Официальный протокол SSD-PT можно пересчитать без аудио командой `python scripts/analyze_ssd_pt_protocol.py SSD_PT_protocols.zip`.

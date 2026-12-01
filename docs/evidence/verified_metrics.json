@@ -1,0 +1,22 @@
+{
+  "provenance": {
+    "xlsr_training_history": "https://drive.google.com/drive/folders/12yaXE3g4U4zyP17zmCSY08AF8XGz8yH_",
+    "xlsr_ruasd_test": "https://drive.google.com/drive/folders/1fHA5Mcs5cdYpyzEuXoWG0rdg1pNnc-Ri",
+    "external_comparison": "https://drive.google.com/drive/folders/1SudXJ6PpUe3OQq0lrsTjo6N46rTwIMbs"
+  },
+  "cnn": {
+    "validation_source_f1": 1.0,
+    "test_unseen_source_f1": 1.0,
+    "external_source_f1": 0.4,
+    "external_confusion": [[0, 4], [2, 2]]
+  },
+  "xlsr": {
+    "validation_best_epoch": 11,
+    "validation_best_source_f1": 0.9551856594110115,
+    "test_unseen_source_f1": 0.8435221537,
+    "external_source_f1": 0.0,
+    "external_confusion": [[4, 0], [4, 0]],
+    "external_checkpoint_epoch_recorded": 1,
+    "external_checkpoint_sha256_recorded": "c48196d2e1eb7e0c19d3c8f057419671daadd64808ecdefef983cf42536f8fd2"
+  }
+}

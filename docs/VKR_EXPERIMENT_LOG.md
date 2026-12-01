@@ -403,3 +403,13 @@ ROC-AUC исходных записей: 0,974167. Переданный путь
 командой `python scripts/build_vkr_report.py --append-evaluation ПУТЬ/К/evaluation_summary.md`.
 В отчёте следует сопоставлять source-level RuASD test_unseen и внешние метрики,
 показывать FP/FN и обе матрицы ошибок, не скрывая отрицательные результаты.
+
+## Сверка XLS-R и внешней оценки по сохранённым файлам (1 декабря 2026)
+
+Эта запись дополняет исторический раздел «Запланированное внешнее сравнение», написанный **до** появления результатов. Сохранённые артефакты теперь доступны на Google Drive:
+
+- [История XLS-R `xlsr_baseline_v1`](https://drive.google.com/drive/folders/12yaXE3g4U4zyP17zmCSY08AF8XGz8yH_): 15 эпох, максимум validation source F1=0,9551856594 на эпохе 11. Числовая выжимка без персональных полей — [CSV](evidence/xlsr_baseline_history_summary.csv).
+- [RuASD test_unseen](https://drive.google.com/drive/folders/1fHA5Mcs5cdYpyzEuXoWG0rdg1pNnc-Ri): 2 000 исходных записей; Accuracy=0,8605, Precision=0,9604086845, Recall=0,752, F1=0,8435221537, EER=0,089. На уровне 5 149 сегментов Accuracy=0,7933579336, F1=0,8050567974, EER=0,1712561568.
+- [Внешнее сравнение восьми REAL/RVC файлов](https://drive.google.com/drive/folders/1SudXJ6PpUe3OQq0lrsTjo6N46rTwIMbs): XLS-R на уровне файлов TN=4, FP=0, FN=4, TP=0; Accuracy=0,5, F1=0, EER=1. CNN на тех же восьми файлах TN=0, FP=4, FN=2, TP=2; Accuracy=0,25, F1=0,4, EER=1. Это диагностика малого набора, не репрезентативный тест.
+
+**Открытый вопрос provenance:** внешняя `evaluation_config.json` записала `checkpoint_epoch=1` и путь к `best_model.pth`, а история показывает максимум validation F1 на эпохе 11. SHA, записанный оценкой: `c48196d2e1eb7e0c19d3c8f057419671daadd64808ecdefef983cf42536f8fd2`. Файл весов не скачивался для побайтовой проверки. Пока checkpoint metadata и SHA актуального файла не сверены, нельзя приписывать внешние метрики лучшей эпохе 11. Подробности и графики — в [отчёте](VKR_EXPERIMENT_RESULTS.md).
