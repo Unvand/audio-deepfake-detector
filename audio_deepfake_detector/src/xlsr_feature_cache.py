@@ -269,6 +269,7 @@ def train_cached_head(model: XLSRDetector, cached: dict, output: Path, config: X
                         "seconds": time.monotonic() - started})
         state = {"head": head.state_dict(), "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
                  "config": asdict(config), "cache_identity": cache_identity, "epoch": epoch + 1,
+                 "epoch_index": epoch, "epoch_number": epoch + 1,
                  "best_f1": best, "stale": stale, "history": history, "git_commit": git_commit,
                  "torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state(),
                  "python_rng": random.getstate(), "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None}
@@ -278,6 +279,7 @@ def train_cached_head(model: XLSRDetector, cached: dict, output: Path, config: X
             best_path = output / "best_model.pth"
             temporary = best_path.with_suffix(".tmp")
             torch.save({"model": model.state_dict(), "config": asdict(config), "epoch": epoch,
+                        "epoch_index": epoch, "epoch_number": epoch + 1,
                         "best_f1": best, "git_commit": git_commit, "cache_identity": cache_identity}, temporary)
             temporary.replace(best_path)
         (output / "training_history.json").write_text(json.dumps(history, indent=2))

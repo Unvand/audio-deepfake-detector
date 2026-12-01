@@ -287,7 +287,8 @@ def train(root: Path, manifest: pd.DataFrame, output: Path, config: XLSRConfig, 
             stale += 1
         state = {"model": model.state_dict(), "optimizer": optimizer.state_dict(), "scheduler": scheduler.state_dict(),
                  "scaler": scaler.state_dict() if scaler is not None else None,
-                 "config": asdict(config), "epoch": epoch, "best_f1": best, "stale": stale, "history": history,
+                 "config": asdict(config), "epoch": epoch, "epoch_index": epoch,
+                 "epoch_number": epoch + 1, "best_f1": best, "stale": stale, "history": history,
                  "torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state(), "python_rng": random.getstate(),
                  "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None,
                  "git_commit": git_commit, "torch_version": torch.__version__}
@@ -295,6 +296,7 @@ def train(root: Path, manifest: pd.DataFrame, output: Path, config: XLSRConfig, 
         (output / "last_checkpoint.pth.tmp").replace(last)
         if improved:
             torch.save({"model": model.state_dict(), "config": asdict(config), "epoch": epoch,
+                        "epoch_index": epoch, "epoch_number": epoch + 1,
                         "best_f1": best, "git_commit": git_commit}, output / "best_model.pth.tmp")
             (output / "best_model.pth.tmp").replace(output / "best_model.pth")
         (output / "training_history.json").write_text(json.dumps(history, indent=2))

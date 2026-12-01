@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
+import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -26,6 +27,7 @@ from audio_deepfake_detector.src.ruasd_preparation import (
     segment_with_padding,
 )
 from audio_deepfake_detector.src.xlsr_training import XLSRConfig, XLSRDetector
+from audio_deepfake_detector.src.xlsr_checkpoint_audit import audit_states, epoch_numbers
 
 
 def sha256_file(path: Path) -> str:
@@ -46,6 +48,16 @@ def load_external_model(checkpoint: Path, device: torch.device | None = None):
     state = torch.load(checkpoint, map_location="cpu", weights_only=False)
     if not {"config", "model", "epoch"} <= state.keys():
         raise ValueError("Checkpoint XLS-R неполный")
+    history_path = checkpoint.parent / "training_history.json"
+    if history_path.is_file():
+        history = json.loads(history_path.read_text(encoding="utf-8"))
+        last_path = checkpoint.parent / "last_checkpoint.pth"
+        last = torch.load(last_path, map_location="cpu", weights_only=False) if last_path.is_file() else None
+        audit = audit_states(state, history, last)
+        if not audit["ok"]:
+            raise ValueError("Checkpoint не совпадает с историей обучения: " + "; ".join(audit["problems"]))
+    else:
+        warnings.warn("История обучения отсутствует: эпоху best_model проверить нельзя", stacklevel=2)
     config = XLSRConfig(**state["config"])
     config.validate()
     if config.sample_rate != 16_000 or config.seconds != 4.0:
@@ -265,7 +277,11 @@ def run_external(checkpoint: Path, input_root: Path, *, cnn_run: Path | None = N
         errors = errors.merge(comparison[["file_id", "cnn_predicted_label"]], on="file_id", how="left")
     metadata = {"evaluated_at_utc": datetime.now(UTC).isoformat(), "git_commit": git_commit,
                 "model_id": config.model_id, "checkpoint": str(checkpoint), "checkpoint_sha256": checksum,
-                "checkpoint_epoch": int(state["epoch"]), "preprocessing": {"sample_rate": config.sample_rate,
+                "checkpoint_epoch": int(state["epoch"]),
+                "checkpoint_epoch_index": epoch_numbers(state, kind="best")[0],
+                "checkpoint_epoch_number": epoch_numbers(state, kind="best")[1],
+                "checkpoint_best_f1": state.get("best_f1"),
+                "preprocessing": {"sample_rate": config.sample_rate,
                 "seconds": config.seconds, "channels": "mean to mono", "resampling": "scipy resample_poly",
                 "padding": "right zero", "attention_mask": "valid duration"},
                 "threshold": config.threshold, "aggregation": "mean segment sigmoid score per file",
