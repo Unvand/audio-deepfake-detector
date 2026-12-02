@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import random
+import copy
 import tempfile
 import time
 from dataclasses import asdict, replace
@@ -27,6 +28,7 @@ from audio_deepfake_detector.src.xlsr_training import (
     XLSRConfig,
     XLSRDetector,
 )
+from audio_deepfake_detector.src.drive_checkpoint_io import publish_verified
 
 
 def digest_file(path: Path) -> str:
@@ -200,8 +202,100 @@ def verify_cached_logits(model: XLSRDetector, frame: pd.DataFrame, root: Path,
     return maximum
 
 
+def _save_verified_drive_checkpoint(payload: dict, target: Path, local_work: Path) -> str:
+    """Сохранить локально, передать на Drive и прочесть SHA обратно после замены."""
+    return publish_verified(lambda path: torch.save(payload, path), target, local_work)
+
+
+def verify_saved_cached_head(checkpoint: Path, model: XLSRDetector, cached: dict,
+                             config: XLSRConfig, expected_f1: float, epoch_number: int,
+                             cache_identity: dict, *, atol: float = 1e-6) -> float:
+    """Сверить logits сохранённой головы и исходной модели, затем source F1."""
+    state = torch.load(checkpoint, map_location="cpu", weights_only=False)
+    if (state.get("epoch_number", int(state["epoch"]) + 1) != epoch_number
+            or state.get("cache_identity") != cache_identity
+            or abs(float(state["best_f1"]) - expected_f1) > atol):
+        raise ValueError("Метаданные сохранённого best_model не совпадают с эпохой")
+    saved_head = copy.deepcopy(model.head).to(next(model.parameters()).device).eval()
+    weights = {key.removeprefix("head."): value for key, value in state["model"].items()
+               if key.startswith("head.")}
+    saved_head.load_state_dict(weights, strict=True)
+    features, labels, ids = cached["validation"]
+    current_scores, saved_scores = [], []
+    model.head.eval()
+    with torch.inference_mode():
+        for start in range(0, len(labels), config.batch_size):
+            batch = torch.from_numpy(features[start:start + config.batch_size]).to(next(model.parameters()).device)
+            current_scores.extend(torch.sigmoid(model.head(batch).squeeze(-1)).cpu().tolist())
+            saved_scores.extend(torch.sigmoid(saved_head(batch).squeeze(-1)).cpu().tolist())
+    maximum = float(np.max(np.abs(np.asarray(current_scores) - np.asarray(saved_scores))))
+    if maximum > atol:
+        raise ValueError(f"Сохранённая голова выдаёт другие оценки: {maximum}")
+    source_y, source_s = aggregate_source_scores(ids, labels, np.asarray(saved_scores))
+    actual_f1 = binary_metrics(source_y, source_s, config.threshold)["f1"]
+    if abs(actual_f1 - expected_f1) > atol:
+        raise ValueError(f"Сохранённый checkpoint: source F1={actual_f1}, ожидалось {expected_f1}")
+    return maximum
+
+
+def recover_best_from_head_revision(model: XLSRDetector, cached: dict, output: Path,
+                                    config: XLSRConfig, cache_identity: dict,
+                                    revision_state: dict, revision_id: str,
+                                    *, local_work: Path, expected_epoch: int = 11) -> dict:
+    """Восстановить полный best из исторической малой ревизии last_checkpoint.
+
+    Выполняется только в новом run_id и только после численной проверки F1.
+    Не обновляет веса и не читает test_unseen.
+    """
+    output = Path(output)
+    if output.exists() and any(output.iterdir()):
+        raise FileExistsError(f"Каталог восстановления уже занят: {output}")
+    history = revision_state["history"]
+    if (int(revision_state["epoch"]) != expected_epoch or len(history) != expected_epoch
+            or int(history[-1]["epoch"]) != expected_epoch
+            or revision_state["cache_identity"] != cache_identity):
+        raise ValueError("Ревизия last_checkpoint не соответствует эпохе или кэшу")
+    best_row = max(history, key=lambda row: float(row["validation_source"]["f1"]))
+    f1 = float(best_row["validation_source"]["f1"])
+    if int(best_row["epoch"]) != expected_epoch or abs(float(revision_state["best_f1"]) - f1) > 1e-6:
+        raise ValueError("Ревизия не содержит лучшую голову требуемой эпохи")
+    old_config = dict(revision_state["config"])
+    new_config = asdict(config)
+    old_config.pop("epochs", None); new_config.pop("epochs", None)
+    if old_config != new_config:
+        raise ValueError("Конфигурация ревизии не совпадает с исходным экспериментом")
+    model.head.load_state_dict(revision_state["head"], strict=True)
+    output.mkdir(parents=True, exist_ok=True)
+    work = Path(local_work)
+    snapshot = f"head_epoch_{expected_epoch:04d}.pth"
+    _save_verified_drive_checkpoint({"head": model.head.state_dict(), "config": asdict(config),
+                                     "epoch_index": expected_epoch - 1, "epoch_number": expected_epoch,
+                                     "best_f1": f1, "cache_identity": cache_identity,
+                                     "source_revision_id": revision_id}, output / snapshot, work)
+    best_payload = {"model": model.state_dict(), "config": asdict(config),
+                    "epoch": expected_epoch - 1, "epoch_index": expected_epoch - 1,
+                    "epoch_number": expected_epoch, "best_f1": f1,
+                    "cache_identity": cache_identity, "head_snapshot": snapshot,
+                    "source_revision_id": revision_id}
+    checksum = _save_verified_drive_checkpoint(best_payload, output / "best_model.pth", work)
+    difference = verify_saved_cached_head(output / "best_model.pth", model, cached,
+                                           config, f1, expected_epoch, cache_identity)
+    last = dict(revision_state, epoch_index=expected_epoch - 1, epoch_number=expected_epoch,
+                config=asdict(config), source_revision_id=revision_id)
+    _save_verified_drive_checkpoint(last, output / "last_checkpoint.pth", work)
+    (output / "training_history.json").write_text(json.dumps(history, indent=2))
+    pd.DataFrame(history).to_csv(output / "training_history.csv", index=False)
+    (output / "experiment_config.json").write_text(json.dumps(asdict(config), indent=2))
+    report = {"source_revision_id": revision_id, "epoch_number": expected_epoch,
+              "validation_source_f1": f1, "checkpoint_sha256": checksum,
+              "max_score_difference": difference, "training_performed": False}
+    (output / "recovery_report.json").write_text(json.dumps(report, indent=2))
+    return report
+
+
 def train_cached_head(model: XLSRDetector, cached: dict, output: Path, config: XLSRConfig,
-                      *, resume: bool = False, git_commit: str = "UNKNOWN", cache_identity: dict):
+                      *, resume: bool = False, git_commit: str = "UNKNOWN", cache_identity: dict,
+                      local_work: Path | None = None):
     """Обучить только голову и сохранить совместимый с notebook 11 полный checkpoint."""
     if config.mode != "frozen" or config.augmentation_probability:
         raise ValueError("Кэшированный запуск требует frozen без аугментаций")
@@ -209,6 +303,9 @@ def train_cached_head(model: XLSRDetector, cached: dict, output: Path, config: X
     if output.exists() and not resume and any(output.iterdir()):
         raise FileExistsError(output)
     output.mkdir(parents=True, exist_ok=True)
+    work = Path(local_work) if local_work is not None else Path(tempfile.gettempdir())
+    if work.resolve() == output.resolve() or output.resolve() in work.resolve().parents:
+        raise ValueError("Локальный staging должен быть вне каталога checkpoint")
     random.seed(config.seed); np.random.seed(config.seed); torch.manual_seed(config.seed)
     device = next(model.parameters()).device
     model.encoder.eval()
@@ -273,15 +370,23 @@ def train_cached_head(model: XLSRDetector, cached: dict, output: Path, config: X
                  "best_f1": best, "stale": stale, "history": history, "git_commit": git_commit,
                  "torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state(),
                  "python_rng": random.getstate(), "cuda_rng": torch.cuda.get_rng_state_all() if device.type == "cuda" else None}
-        temporary = last.with_suffix(".tmp")
-        torch.save(state, temporary); temporary.replace(last)
         if improved:
             best_path = output / "best_model.pth"
-            temporary = best_path.with_suffix(".tmp")
-            torch.save({"model": model.state_dict(), "config": asdict(config), "epoch": epoch,
-                        "epoch_index": epoch, "epoch_number": epoch + 1,
-                        "best_f1": best, "git_commit": git_commit, "cache_identity": cache_identity}, temporary)
-            temporary.replace(best_path)
+            snapshot_name = f"head_epoch_{epoch + 1:04d}.pth"
+            _save_verified_drive_checkpoint(
+                {"head": head.state_dict(), "config": asdict(config), "epoch_index": epoch,
+                 "epoch_number": epoch + 1, "best_f1": best, "git_commit": git_commit,
+                 "cache_identity": cache_identity}, output / snapshot_name, work)
+            checksum = _save_verified_drive_checkpoint(
+                {"model": model.state_dict(), "config": asdict(config), "epoch": epoch,
+                 "epoch_index": epoch, "epoch_number": epoch + 1,
+                 "best_f1": best, "git_commit": git_commit, "cache_identity": cache_identity,
+                 "head_snapshot": snapshot_name}, best_path, work)
+            difference = verify_saved_cached_head(best_path, model, cached, config, best,
+                                                   epoch + 1, cache_identity)
+            print(f"Проверен best_model эпохи {epoch + 1}: SHA-256={checksum}, "
+                  f"макс. расхождение score={difference:.3g}, Validation F1={best:.6f}")
+        _save_verified_drive_checkpoint(state, last, work)
         (output / "training_history.json").write_text(json.dumps(history, indent=2))
         pd.DataFrame(history).to_csv(output / "training_history.csv", index=False)
         (output / "experiment_config.json").write_text(json.dumps(asdict(config), indent=2))

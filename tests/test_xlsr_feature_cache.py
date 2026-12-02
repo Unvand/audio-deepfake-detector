@@ -15,6 +15,8 @@ from audio_deepfake_detector.src.xlsr_feature_cache import (
     load_cache,
     train_cached_head,
     verify_cached_logits,
+    verify_saved_cached_head,
+    recover_best_from_head_revision,
 )
 from audio_deepfake_detector.src.xlsr_training import XLSRConfig, XLSRDetector
 
@@ -62,5 +64,16 @@ def test_cache_resume_integrity_and_checkpoint(tmp_path):
     restored = XLSRDetector(SmallEncoder(), 4, cfg)
     restored.load_state_dict(best["model"], strict=True)
     assert best["epoch"] == 0
+    assert best["epoch_index"] == 0 and best["epoch_number"] == 1
+    assert (tmp_path / "run/head_epoch_0001.pth").is_file()
+    assert verify_saved_cached_head(tmp_path / "run/best_model.pth", model, cached, cfg,
+                                    history[0]["validation_source"]["f1"], 1,
+                                    first["identity"]) < 1e-6
+    last = torch.load(tmp_path / "run/last_checkpoint.pth", weights_only=False)
+    recovered = recover_best_from_head_revision(
+        model, cached, tmp_path / "recovered", cfg, first["identity"], last,
+        "synthetic-revision", local_work=tmp_path / "local", expected_epoch=1,
+    )
+    assert recovered["epoch_number"] == 1 and not recovered["training_performed"]
     with pytest.raises(FileExistsError):
         train_cached_head(model, cached, tmp_path / "run", cfg, cache_identity=first["identity"])
