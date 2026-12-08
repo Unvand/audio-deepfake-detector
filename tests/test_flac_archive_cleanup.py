@@ -8,9 +8,11 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from audio_deepfake_detector.src.flac_archive_cleanup import (
-    audit_flac_archives, delete_audited_flac, sha256_file,
+    CONFIRMATION, audit_flac_archives, delete_audited_flac,
+    delete_fast_archived_flac, fast_tar_audit, sha256_file,
 )
 
 
@@ -90,6 +92,111 @@ class FlacArchiveAuditTest(unittest.TestCase):
                 audit_flac_archives(source, archives, local,
                                     expected_counts={"train": 1, "validation": 1,
                                                      "test_unseen": 1}, reserve_bytes=0)
+
+    def test_fast_audit_never_hashes_source_flac(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, archives, local = self.make_case(Path(temp))
+            expected = {"train": 1, "validation": 1, "test_unseen": 1}
+            original = sha256_file
+            seen = []
+            def monitored(path):
+                seen.append(Path(path))
+                return original(path)
+            with patch("audio_deepfake_detector.src.flac_archive_cleanup.sha256_file", side_effect=monitored):
+                plan = fast_tar_audit(source, archives, local, expected_counts=expected,
+                                      reserve_bytes=0)
+            self.assertFalse(any(path.suffix == ".flac" for path in seen))
+            self.assertFalse(plan["source_flac_verified"])
+            self.assertEqual(plan["archived_files"], 2)
+            self.assertEqual(plan["unarchived_test_files"], 1)
+            self.assertEqual(plan["reclaimable_bytes"], 34)
+            # Ограничение режима: изменение FLAC той же длины не обнаруживается.
+            (source / "train/a.flac").write_bytes(b"fLaC" + b"x" * 13)
+            fast_tar_audit(source, archives, local, expected_counts=expected, reserve_bytes=0)
+            with self.assertRaisesRegex(ValueError, "не равен архивной"):
+                audit_flac_archives(source, archives, local, expected_counts=expected,
+                                    reserve_bytes=0)
+
+    def test_fast_audit_rejects_changed_tar_receipt_or_manifest(self):
+        expected = {"train": 1, "validation": 1, "test_unseen": 1}
+        with tempfile.TemporaryDirectory() as temp:
+            source, archives, local = self.make_case(Path(temp))
+            version = archives / sha256_file(source / "ruasd_segments_manifest.csv")
+            tar = version / "train/part-0000.tar"
+            changed = bytearray(tar.read_bytes())
+            changed[520] ^= 1
+            tar.write_bytes(changed)
+            with self.assertRaisesRegex(ValueError, "SHA-256 TAR"):
+                fast_tar_audit(source, archives, local, expected_counts=expected,
+                               reserve_bytes=0)
+        with tempfile.TemporaryDirectory() as temp:
+            source, archives, local = self.make_case(Path(temp))
+            version = archives / sha256_file(source / "ruasd_segments_manifest.csv")
+            receipt = version / "train/part-0000.json"
+            data = json.loads(receipt.read_text())
+            data["members"]["train/a.flac"] = "0" * 64
+            receipt.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError, "файла внутри TAR"):
+                fast_tar_audit(source, archives, local, expected_counts=expected,
+                               reserve_bytes=0)
+        with tempfile.TemporaryDirectory() as temp:
+            source, archives, local = self.make_case(Path(temp))
+            with (source / "ruasd_segments_manifest.csv").open("a") as stream:
+                stream.write("train/extra.flac,train,s3,g3,real\n")
+            with self.assertRaises(ValueError):
+                fast_tar_audit(source, archives, local, expected_counts=expected,
+                               reserve_bytes=0)
+
+    def test_fast_delete_resumes_interrupted_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source, archives, local = self.make_case(Path(temp))
+            expected = {"train": 1, "validation": 1, "test_unseen": 1}
+            plan = fast_tar_audit(source, archives, local, expected_counts=expected,
+                                  reserve_bytes=0)
+            journal = Path(temp) / "journal.jsonl"
+            common = dict(journal_path=journal, confirmation=CONFIRMATION,
+                          expected_files=2, expected_bytes=34, batch_size=2,
+                          expected_counts=expected, reserve_bytes=0)
+            preview = delete_fast_archived_flac(source, archives, local, plan, **common)
+            self.assertTrue(preview["dry_run"])
+            self.assertTrue((source / "train/a.flac").exists())
+            with self.assertRaises(PermissionError):
+                delete_fast_archived_flac(source, archives, local, plan,
+                                          dry_run=False, execute_delete=True, **common)
+            original_unlink = Path.unlink
+            called = 0
+            def interrupted(path):
+                nonlocal called
+                called += 1
+                if called == 2:
+                    raise OSError("Colab disconnected")
+                return original_unlink(path)
+            with patch.object(Path, "unlink", interrupted):
+                with self.assertRaisesRegex(OSError, "disconnected"):
+                    delete_fast_archived_flac(source, archives, local, plan,
+                        dry_run=False, execute_delete=True, permission_granted=True,
+                        **common)
+            self.assertFalse((source / "train/a.flac").exists())
+            self.assertTrue((source / "validation/b.flac").exists())
+            original = sha256_file
+            hashed = []
+            def monitored(path):
+                hashed.append(Path(path))
+                return original(path)
+            with patch("audio_deepfake_detector.src.flac_archive_cleanup.sha256_file",
+                       side_effect=monitored):
+                resumed = delete_fast_archived_flac(source, archives, local, plan,
+                    dry_run=False, execute_delete=True, permission_granted=True, **common)
+            self.assertFalse(any(path.suffix == ".flac" for path in hashed))
+            self.assertEqual(resumed["journal_deleted_files"], 2)
+            self.assertEqual(resumed["pending_batches"], 0)
+            journal_lines = [json.loads(line) for line in journal.read_text().splitlines()]
+            self.assertEqual(journal_lines[-1]["audio_paths"],
+                             ["train/a.flac", "validation/b.flac"])
+            self.assertFalse((source / "validation/b.flac").exists())
+            self.assertTrue((source / "test_unseen/c.flac").exists())
+            self.assertTrue((source / "ruasd_segments_manifest.csv").exists())
+            self.assertTrue(any(archives.rglob("*.tar")))
 
 
 if __name__ == "__main__":
