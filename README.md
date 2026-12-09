@@ -25,6 +25,7 @@ python main.py
 - [Сверенные результаты экспериментов](docs/VKR_EXPERIMENT_RESULTS.md) · [Word](docs/VKR_EXPERIMENT_RESULTS.docx)
 - [Исследование датасетов и RVC](docs/VKR_DATASET_RESEARCH.md) · [Word](docs/VKR_DATASET_RESEARCH.docx) · [План следующего обучения](docs/VKR_TRAINING_IMPROVEMENT_PLAN.md)
 - [Аудит места Drive и checkpoint XLS-R](docs/VKR_DRIVE_CLEANUP_REPORT.md) · [CPU notebook 12](audio_deepfake_detector/notebooks/12_drive_cleanup.ipynb) · [Восстановление XLS-R notebook 13](audio_deepfake_detector/notebooks/13_xlsr_recover_best_head.ipynb)
+- [ArAD: загрузка в Colab](audio_deepfake_detector/notebooks/14_arad_download.ipynb) · [аудит аудио](audio_deepfake_detector/notebooks/15_arad_data_audit.ipynb) · [manifest для XLS-R](audio_deepfake_detector/notebooks/16_arad_prepare_xlsr.ipynb) · [план RVC-корпусов](docs/VKR_RVC_DATASET_DOWNLOAD_PLAN.md)
 
 Тема переключается кнопкой «Тема» рядом с кнопкой анализа и сохраняется между
 запусками. Локальные окна «Руководство пользователя» и «О программе» доступны

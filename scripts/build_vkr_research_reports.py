@@ -88,6 +88,52 @@ def generate_figures() -> None:
     axis.grid(alpha=0.2)
     figure.savefig(FIGURES / "xlsr_test_roc.png", dpi=160)
 
+    # Восстановленная эпоха 11: обезличенные score взяты из двух Drive CSV.
+    with (EVIDENCE / "xlsr_external_scores_by_epoch.csv").open(newline="") as stream:
+        scores = list(csv.DictReader(stream))
+    assert len(scores) == 8
+    assert {row["true_class"] for row in scores} == {"REAL", "FAKE"}
+    assert all(sum(row["speaker_id"] == speaker and row["true_class"] == label
+                   for row in scores) == 1
+               for speaker in {row["speaker_id"] for row in scores}
+               for label in ("REAL", "FAKE"))
+    figure = Figure(figsize=(8.4, 4.7), layout="constrained")
+    FigureCanvasAgg(figure)
+    axis = figure.subplots()
+    for row in scores:
+        old = float(row["epoch_2_fake_score"])
+        new = float(row["epoch_11_fake_score"])
+        color = "#2367aa" if row["true_class"] == "REAL" else "#bd5b27"
+        axis.scatter(old, new, color=color, s=44)
+        axis.annotate(row["speaker_id"].split("_")[-1], (old, new), xytext=(4, 2),
+                      textcoords="offset points", fontsize=8)
+    axis.plot([0, 1], [0, 1], linestyle="--", color="gray")
+    axis.axhline(0.5, linestyle=":", color="gray")
+    axis.axvline(0.5, linestyle=":", color="gray")
+    axis.set(xlim=(0, 1), ylim=(0, 1), xlabel="FAKE-score эпохи 2",
+             ylabel="FAKE-score эпохи 11", title="Восемь внешних REAL/RVC файлов")
+    axis.scatter([], [], color="#2367aa", label="REAL")
+    axis.scatter([], [], color="#bd5b27", label="RVC")
+    axis.legend()
+    axis.grid(alpha=0.2)
+    figure.savefig(FIGURES / "xlsr_external_epochs_scores.png", dpi=160)
+
+    recovered = json.loads((EVIDENCE / "xlsr_recovery_external_metrics.json").read_text(encoding="utf-8"))
+    confusion = [verified["xlsr"]["external_confusion"],
+                 [[recovered["file_metrics"]["tn"], recovered["file_metrics"]["fp"]],
+                  [recovered["file_metrics"]["fn"], recovered["file_metrics"]["tp"]]]]
+    figure = Figure(figsize=(8, 3.7), layout="constrained")
+    FigureCanvasAgg(figure)
+    axes = figure.subplots(1, 2)
+    for axis, counts, title in zip(axes, confusion, ("Эпоха 2", "Эпоха 11")):
+        axis.imshow(counts, vmin=0, vmax=4, cmap="Blues")
+        axis.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["REAL", "FAKE"],
+                 yticklabels=["REAL", "FAKE"], xlabel="Прогноз", ylabel="Истинный класс", title=title)
+        for i in range(2):
+            for j in range(2):
+                axis.text(j, i, str(counts[i][j]), ha="center", va="center", fontsize=14)
+    figure.savefig(FIGURES / "xlsr_external_epochs_confusion.png", dpi=160)
+
 
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)

@@ -1,0 +1,38 @@
+{
+  "run_id": "xlsr_head_recovery_v2",
+  "evaluation_run": "run_20261209_102051_49b376f7",
+  "checkpoint_epoch_number": 11,
+  "checkpoint_sha256": "cedfb8747474a62170b157454be0b5475b1f059ef9b2e0324844a69f848c59a6",
+  "threshold": 0.5,
+  "files": 8,
+  "segments": 80,
+  "file_metrics": {
+    "accuracy": 0.5,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "eer": 1.0,
+    "roc_auc": 0.0,
+    "tn": 4,
+    "fp": 0,
+    "fn": 4,
+    "tp": 0
+  },
+  "segment_metrics": {
+    "accuracy": 0.3125,
+    "precision": 0.18181818181818182,
+    "recall": 0.041666666666666664,
+    "f1": 0.06779661016949153,
+    "eer": 0.6875,
+    "roc_auc": 0.23763020833333331,
+    "tn": 23,
+    "fp": 9,
+    "fn": 46,
+    "tp": 2
+  },
+  "sources": {
+    "recovery_report": "https://drive.google.com/file/d/1wXBPlZkagLp1Jer6zLMCnSkyI7TmbPR_/view",
+    "evaluation_metrics": "https://drive.google.com/file/d/1XGC07xFtZTFJ3TlYlwJVR4cu2viOouCk/view",
+    "evaluation_config": "https://drive.google.com/file/d/1GTA1V93KUt-MEI0vHo6pxOlGZ7BaTukQ/view"
+  }
+}

@@ -23,6 +23,7 @@ ASVspoof5*.tsv
 ASVspoof5*.txt
 *.wav
 *.flac
+*.parquet
 *.mp3
 *.m4a
 *.ogg
