@@ -1,0 +1,5 @@
+split,label,total,0.25,0.5,1,2
+train,fake,1600,35,67,127,247
+train,real,1600,35,60,122,255
+validation,fake,400,9,18,36,71
+validation,real,400,10,19,42,74

@@ -23,13 +23,15 @@ REQUIRED_COLUMNS = ("sample_id", "audio_path", "label", "speaker_id", "source_da
                     "sample_rate", "source_recording_id")
 
 
-def official_snapshot() -> dict:
+def official_snapshot(revision: str | None = None) -> dict:
     """Прочитать текущую карточку и список файлов только через официальный HF API."""
     def read(url: str):
         request = urllib.request.Request(url, headers={"User-Agent": "VKR-ArAD-audit/1.0"})
         with urllib.request.urlopen(request, timeout=30) as response:
             return json.load(response)
-    info = read(API_URL)
+    info = read(f"{API_URL}/revision/{revision}" if revision else API_URL)
+    if revision and info["sha"] != revision:
+        raise ValueError("Другая ревизия ArAD")
     revision = info["sha"]
     tree = read(f"{API_URL}/tree/{revision}?recursive=true&expand=true")
     features = info["cardData"]["dataset_info"]["features"]

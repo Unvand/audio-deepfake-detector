@@ -135,6 +135,25 @@ def generate_figures() -> None:
     figure.savefig(FIGURES / "xlsr_external_epochs_confusion.png", dpi=160)
 
 
+    with (EVIDENCE / "arad_duration.csv").open() as stream:
+        groups = list(csv.DictReader(stream))
+    figure = Figure(figsize=(8, 4), layout="constrained")
+    FigureCanvasAgg(figure)
+    axes = figure.subplots(1, 2)
+    for axis, split in zip(axes, ("train", "validation")):
+        for row in groups:
+            if row["split"] == split:
+                values = [0] + [int(row[k]) for k in ("0.25","0.5","1","2","total")]
+                offset = -.19 if row["label"] == "real" else .19
+                axis.bar([i+offset for i in range(5)], [b-a for a,b in zip(values,values[1:])],
+                         width=.38, label=row["label"].upper())
+        axis.set(title=split, ylabel="Записи", xlabel="Длительность, с", xticks=range(5),
+                 xticklabels=["<0,25","0,25–0,5","0,5–1","1–2","2–3"])
+        axis.tick_params(axis="x", labelsize=8)
+        axis.legend()
+    figure.savefig(FIGURES / "arad_duration.png", dpi=160)
+
+
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)
     for section in document.sections:
