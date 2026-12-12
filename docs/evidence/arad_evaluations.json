@@ -1,0 +1,72 @@
+{
+  "validation": {
+    "id": "867dd1b088f746e2919eb5c3ebcbd58a",
+    "metrics": {
+      "accuracy": 0.7614678899082569,
+      "precision": 0.7538071065989848,
+      "recall": 0.7774869109947644,
+      "f1": 0.7654639175257731,
+      "eer": 0.2385325198224567,
+      "roc_auc": 0.8563919693284413,
+      "tn": 284,
+      "fp": 97,
+      "fn": 85,
+      "tp": 297,
+      "loss": 0.6038971543312073
+    },
+    "config": {
+      "split": "validation",
+      "checkpoint": {
+        "epoch": 13,
+        "sha256": "b52e29bb4f5a126c7f201ee5613f05a43f2118352b9d066e98b61399e488577c",
+        "bytes": 32597
+      },
+      "commit": "cef61e08110d22adaa9a97f4f7a3393706dc6408",
+      "identity": {
+        "revision": "9dbe1c09acc5907741dcd8c64d7a1d092ff1886d",
+        "original": "cdd0ef027631f2567997f21697b24a3810faebb8296ff9a90354d4cdacefd9f2",
+        "minimum": 0.5,
+        "derived": "e16190dde386976636b94e04c0cdee49fb76fb6974002ad119f65090fd936065",
+        "model_revision": "1a640f32ac3e39899438a2931f9924c02f080a54",
+        "encoder_sha256": "98cf8ebaf9eb70580430370ba4bbcc080d8ed2b1d591f5c990874ed2ddea391b"
+      },
+      "threshold": 0.5,
+      "short_frames": 0
+    }
+  },
+  "test": {
+    "id": "d269610d30bc450c81b7da82453675d7",
+    "metrics": {
+      "accuracy": 0.7610529005877843,
+      "precision": 0.952292899408284,
+      "recall": 0.761608991422656,
+      "f1": 0.8463434675431388,
+      "eer": 0.23993991189153008,
+      "roc_auc": 0.8375422251280374,
+      "tn": 403,
+      "fp": 129,
+      "fn": 806,
+      "tp": 2575,
+      "loss": 0.6066916584968567
+    },
+    "config": {
+      "split": "test",
+      "checkpoint": {
+        "epoch": 13,
+        "sha256": "b52e29bb4f5a126c7f201ee5613f05a43f2118352b9d066e98b61399e488577c",
+        "bytes": 32597
+      },
+      "commit": "cef61e08110d22adaa9a97f4f7a3393706dc6408",
+      "identity": {
+        "revision": "9dbe1c09acc5907741dcd8c64d7a1d092ff1886d",
+        "original": "cdd0ef027631f2567997f21697b24a3810faebb8296ff9a90354d4cdacefd9f2",
+        "minimum": 0.5,
+        "derived": "e16190dde386976636b94e04c0cdee49fb76fb6974002ad119f65090fd936065",
+        "model_revision": "1a640f32ac3e39899438a2931f9924c02f080a54",
+        "encoder_sha256": "98cf8ebaf9eb70580430370ba4bbcc080d8ed2b1d591f5c990874ed2ddea391b"
+      },
+      "threshold": 0.5,
+      "short_frames": 2
+    }
+  }
+}

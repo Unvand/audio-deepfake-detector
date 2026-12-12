@@ -154,6 +154,37 @@ def generate_figures() -> None:
     figure.savefig(FIGURES / "arad_duration.png", dpi=160)
 
 
+    with (EVIDENCE / "arad_training_history.csv").open(encoding="utf8") as stream:
+        history = list(csv.DictReader(stream))
+    epochs = [int(row["epoch"]) for row in history]
+    best = int(max(history, key=lambda row: float(row["f1"]))["epoch"])
+    figure = Figure(figsize=(9, 6), layout="constrained")
+    FigureCanvasAgg(figure)
+    for ax, (key, title) in zip(figure.subplots(2, 2).flat, (
+        ("train_loss", "Потери на обучении"), ("validation_loss", "Потери на валидации"),
+        ("f1", "F1 на валидации"), ("roc_auc", "ROC-AUC на валидации"),
+    )):
+        ax.plot(epochs, [float(row[key]) for row in history], marker=".", color="#185880")
+        ax.axvline(best, color="#aa4826", linestyle="--")
+        ax.set(title=title, xlabel="Эпоха", xticks=epochs[::2])
+        ax.grid(alpha=.2)
+    figure.savefig(FIGURES / "arad_history.png", dpi=180)
+
+    metrics = json.loads((EVIDENCE / "arad_evaluations.json").read_text())["test"]["metrics"]
+    figure = Figure(figsize=(5, 3.5), layout="constrained")
+    FigureCanvasAgg(figure)
+    ax = figure.subplots()
+    counts = [[metrics["tn"], metrics["fp"]], [metrics["fn"], metrics["tp"]]]
+    ax.imshow(counts, cmap="Blues", vmin=0)
+    for i, row in enumerate(counts):
+        for j, count in enumerate(row):
+            ax.text(j, i, str(count), ha="center", va="center", fontsize=14,
+                    color="white" if count > max(map(max, counts))/2 else "black")
+    ax.set(xticks=[0, 1], yticks=[0, 1], xticklabels=["REAL", "FAKE"], yticklabels=["REAL", "FAKE"],
+           xlabel="Прогноз", ylabel="Истинный класс")
+    figure.savefig(FIGURES / "arad_test_matrix.png", dpi=180)
+
+
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)
     for section in document.sections:
