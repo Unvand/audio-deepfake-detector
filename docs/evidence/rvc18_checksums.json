@@ -1,0 +1,15 @@
+{
+  "file_predictions.csv": "25ca90b8951492784eae3c248dd11f0bf93a42a756847434854a0f6ed4620429",
+  "segment_predictions.csv": "a90e391c7218548da3e1ef46f40159d298348ca9a99ffe6be4fb0048a28fc746",
+  "comparison.csv": "6c686f32528863077c47d333a73c59df0ad3adf942396fe9d5bc9be2704839ea",
+  "metrics.json": "7eb3f68640a9673ecc7b8f17ac50289e67d0a82542a815208ca10c5ba603d473",
+  "evaluation_config.json": "0fee91ad458fb0f76c9189a7a5deb98f29109d21009167518ae9a2000d4b5cd8",
+  "summary.md": "9336bf01a0932c80163415158133e5862ffcda6931ed0b71a16e983cb7d2ce0e",
+  "xlsr_confusion.png": "6c5d5311d7c446554d6b8e76fb29d7b71ebdf5764d03fd4a30ff40d3894ef6ff",
+  "xlsr_scores.png": "9b53944158c26251fa784b319d6c7d93cf3f69b99f2b022fc3b1b51e0f3b1247",
+  "xlsr_segments.png": "5d74aed0df1a71f26a880c0be322c7585b8c15025557b3bfdce4821d5e5c62c2",
+  "pairs.png": "e5a2496936ad4164a4a297b662ce09f436537ac661956a8b81ac9dff13c39a84",
+  "comparison.png": "5d5281e9d47fe6a7a7f4a9502e71f6e6a403dc4aba3fff5dfaddc6192806caaf",
+  "segment_distribution.png": "d5de9d1107bd25c6631fad59c080f5121b8db133bce7d901568cf7a6208cf993",
+  "roc.png": "0c1365e6b3b87f5a05ab9e671e5e941ce3b7818fcc89cfce8058bee4002c157a"
+}

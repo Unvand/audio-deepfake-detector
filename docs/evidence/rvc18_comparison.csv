@@ -1,0 +1,5 @@
+model,real_correct,rvc_correct,accuracy,f1,roc_auc
+CNN RuASD,0,2,0.25,0.4,0.0
+XLS-R RuASD (2),4,0,0.5,0.0,0.0
+XLS-R RuASD (11),4,0,0.5,0.0,0.0
+XLS-R ArAD (13),4,1,0.625,0.4,1.0

@@ -185,6 +185,27 @@ def generate_figures() -> None:
     figure.savefig(FIGURES / "arad_test_matrix.png", dpi=180)
 
 
+    # Рисунки №18 построены только по подтверждённым CSV.
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import pandas as pd
+    import matplotlib.pyplot as plt
+    from audio_deepfake_detector.src.rvc_analysis import figures
+    frames = pd.read_csv(EVIDENCE / 'rvc18_file_predictions.csv')
+    plots = figures(frames)
+    for name, figure in plots.items():
+        if name in ('scores', 'roc', 'confusion'):
+            figure.savefig(FIGURES / ('rvc18_' + name + '.png'), dpi=160)
+        plt.close(figure)
+    comparison = pd.read_csv(EVIDENCE / 'rvc18_comparison.csv')
+    figure, axis = plt.subplots(layout='constrained')
+    comparison.set_index('model')[['real_correct','rvc_correct']].rename(
+        columns={'real_correct':'REAL','rvc_correct':'RVC'}).plot.barh(ax=axis)
+    axis.set(xlabel='Правильно из четырёх', ylabel='', xticks=range(5))
+    figure.savefig(FIGURES / 'rvc18_comparison.png', dpi=160)
+    plt.close(figure)
+
+
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)
     for section in document.sections:

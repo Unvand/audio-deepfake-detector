@@ -1,0 +1,50 @@
+{
+  "run_id": "xlsr_arad_frozen_v1",
+  "checkpoint": {
+    "epoch": 13,
+    "bytes": 32597,
+    "sha256": "b52e29bb4f5a126c7f201ee5613f05a43f2118352b9d066e98b61399e488577c"
+  },
+  "model_id": "facebook/wav2vec2-xls-r-300m",
+  "model_revision": "1a640f32ac3e39899438a2931f9924c02f080a54",
+  "encoder_sha256": "98cf8ebaf9eb70580430370ba4bbcc080d8ed2b1d591f5c990874ed2ddea391b",
+  "preprocessing": {
+    "sample_rate": 16000,
+    "seconds": 4.0,
+    "channels": "mean to mono",
+    "resampling": "scipy resample_poly",
+    "padding": "right zero",
+    "attention_mask": "valid duration"
+  },
+  "pooling": "masked mean, minimum one frame",
+  "threshold": 0.5,
+  "aggregation": "mean segment sigmoid score per file",
+  "input_id": "cd760f316907031f7f9e20372f637af9990605b588ce140a3b5686108442f475",
+  "batch_size": 2,
+  "device": "cuda",
+  "git_commit": "3f942a8769033a0b19ef2e101732323567872d53",
+  "previous": {
+    "CNN RuASD": [
+      "run_20261127_165511_c1b6379c",
+      "9f14397e44f0fc3729124bd1fd02fa9fd21313a8f036aa19db42069c27e2d713"
+    ],
+    "XLS-R RuASD (2)": [
+      "run_20261201_181253_2e4d3d85",
+      "c48196d2e1eb7e0c19d3c8f057419671daadd64808ecdefef983cf42536f8fd2"
+    ],
+    "XLS-R RuASD (11)": [
+      "run_20261209_102051_49b376f7",
+      "cedfb8747474a62170b157454be0b5475b1f059ef9b2e0324844a69f848c59a6"
+    ]
+  },
+  "python": "3.13.18",
+  "versions": {
+    "torch": "2.14.1+cu130",
+    "transformers": "4.57.6",
+    "soundfile": "0.14.0",
+    "numpy": "2.4.6",
+    "scipy": "1.16.3",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.6.1"
+  }
+}
