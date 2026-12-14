@@ -149,7 +149,7 @@ def test_report():
     text = "\n".join(p.text for p in report.paragraphs)
     assert "Обучение XLS-R на ArAD" in text and a.BEST["sha256"] in text
     assert len(report.tables) >= 8 and len(report.inline_shapes) >= 10
-    assert "0,846343" in report.tables[-1].rows[5].cells[1].text
+    assert "0,846343" in report.tables[7].rows[5].cells[1].text
 
 
 def test_evidence():

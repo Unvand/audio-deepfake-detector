@@ -206,6 +206,18 @@ def generate_figures() -> None:
     plt.close(figure)
 
 
+    thresholds = pd.read_csv(EVIDENCE / "rvc19_threshold_analysis.csv")
+    figure, ax = plt.subplots(figsize=(8, 4), layout="constrained")
+    for key, name, color in [("recall", "Полнота RVC", "#12617a"), ("fpr", "Ложные тревоги REAL", "#ad4827")]:
+        ax.plot(thresholds.threshold, thresholds[key], ".-", label=name, color=color)
+    ax.axvline(.5, color="#444444", linestyle="--", label="Рабочий порог 0,5")
+    ax.set(xlim=(.34, .56), xlabel="Порог FAKE", ylabel="Доля записей", yticks=[0,.25,.5,.75,1])
+    ax.grid(alpha=.2)
+    ax.legend(loc="center left", bbox_to_anchor=(1, .5))
+    figure.savefig(FIGURES / "rvc19_thresholds.png", dpi=180)
+    plt.close(figure)
+
+
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)
     for section in document.sections:
