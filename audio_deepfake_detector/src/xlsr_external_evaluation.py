@@ -119,7 +119,7 @@ def evaluate_files(files: pd.DataFrame, model: XLSRDetector, config: XLSRConfig,
     if files.empty or files["source_file_id"].duplicated().any():
         raise ValueError("Нет файлов либо повторяются ID")
     records, segments = [], []
-    for row in tqdm(files.itertuples(index=False), total=len(files), desc="XLS-R external", unit="файл"):
+    for row in tqdm(files.itertuples(index=False), total=len(files), desc="XLS-R external", unit="файл", disable=len(files)==1):
         path = Path(row.audio_path)
         if sha256_file(path) != row.sha256:
             raise ValueError(f"Файл изменён после сканирования: {row.source_file_id}")

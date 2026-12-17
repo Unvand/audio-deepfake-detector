@@ -438,7 +438,6 @@ def plots(data, excluded, out):
 
 
 def prepare(base, audit_dir, token, v1, local=Path("/content/datasets")):
-    from huggingface_hub import hf_hub_url
 
     info = json.loads((audit_dir / "metadata_audit.json").read_text())
     keys, hashes, sources = history(base, v1)
@@ -486,103 +485,7 @@ def prepare(base, audit_dir, token, v1, local=Path("/content/datasets")):
         dump(out / "dataset_summary.json", summary)
 
     save()
-    paths = {
-        key: work / (digest(key.encode()) + ".wav") for key in [*plan.real, *plan.fake]
-    }
-    remote = dict(zip(plan.fake, plan.get("expected_sha256", [""] * len(plan))))
-    log = out / "download_log.csv"
-
-    def event(key, status):
-        with log.open("a", newline="") as f:
-            writer = csv.writer(f)
-            if not f.tell():
-                writer.writerow(["source", "status"])
-            writer.writerow([key, status])
-
-    def cached(key):
-        p = paths[key]
-        receipt = p.with_suffix(".sha256")
-        if not p.is_file() or not receipt.exists():
-            return False
-        checksum = sha(p)
-        return checksum == receipt.read_text() and checksum == (
-            remote.get(key) or checksum
-        )
-
-    def store(key, stream, size):
-        p = paths[key]
-        if cached(key):
-            return
-        space(work, size)
-        tmp = p.with_suffix(".part")
-        with tmp.open("wb") as f:
-            shutil.copyfileobj(stream, f)
-        if tmp.stat().st_size != size:
-            raise EOFError("Неполный файл")
-        if remote.get(key) and sha(tmp) != remote[key]:
-            raise EOFError("Не совпала контрольная сумма Hugging Face")
-        tmp.replace(p)
-        p.with_suffix(".sha256").write_text(sha(p))
-        event(key, "получен")
-
-    missing = {k for k in plan.real if not cached(k)}
-    for k in paths:
-        if cached(k):
-            event(k, "проверен локально")
-    space(work, int(plan.bytes.sum()) + len(missing) * 1024**2)
-
-    def extract():
-        with requests.get(ARCHIVE, stream=True, timeout=(15, 120)) as response:
-            response.raise_for_status()
-            stream = response.raw
-            found = unpack(stream, missing, store)
-
-            if found != missing:
-                raise EOFError(
-                    f"Нет точного соответствия для {len(missing - found)} REAL"
-                )
-
-    validated_archive = work / "archive_verified"
-    if missing or not validated_archive.exists():
-        try:
-            with requests.head(ARCHIVE, allow_redirects=True, timeout=30) as header:
-                header.raise_for_status()
-                if int(header.headers.get("Content-Length", 0)) != 3867126697:
-                    raise ValueError(
-                        "Размер официального архива изменился. Проверьте источник."
-                    )
-            retry(extract)
-            validated_archive.write_text(ARCHIVE)
-        except Exception as exc:
-            summary["errors"].append(str(exc))
-            save()
-            raise
-    summary["status"].append("SOURCE_MATCHED")
-    save()
-
-    def fetch(key, size):
-        with requests.get(
-            hf_hub_url(REPO, key, repo_type="dataset", revision=REV),
-            headers={"Authorization": "Bearer " + token},
-            stream=True,
-            timeout=(15, 90),
-        ) as response:
-            response.raise_for_status()
-            store(key, response.raw, size)
-
-    for r in tqdm(plan.itertuples(), total=len(plan), desc="MLAAD RVC"):
-        if not cached(r.fake):
-            try:
-                retry(lambda: fetch(r.fake, r.bytes))
-            except Exception:
-                event(r.fake, "ошибка")
-                summary["errors"].append(r.fake)
-                save()
-                raise RuntimeError(
-                    "Ошибка загрузки. Проверьте доступ и повторите этап B."
-                ) from None
-    summary["status"].append("AUDIO_DOWNLOADED")
-    save()
+    paths = download_plan(plan, work, root, out, token, summary, save)
     excluded = Counter(pd.read_csv(audit_dir / "overlap_report.csv").reason.dropna())
     report, valid = [], []
     for r in tqdm(plan.itertuples(), total=len(plan), desc="Контроль пар"):
@@ -680,3 +583,125 @@ def prepare(base, audit_dir, token, v1, local=Path("/content/datasets")):
     )
     print(root, summary)
     return out
+
+
+def download_plan(plan, work, root, out, token, summary, save, required=None):
+    """Общий загрузчик №19 и №20. Проверенные локальные файлы имеют приоритет."""
+    from huggingface_hub import hf_hub_url
+
+    paths = {
+        key: work / (digest(key.encode()) + ".wav") for key in [*plan.real, *plan.fake]
+    }
+    remote = dict(zip(plan.fake, plan.get("expected_sha256", [""] * len(plan))))
+    remote.update(required or {})
+    if required:
+        for row in plan.itertuples():
+            pair = digest(row.real.encode())[:20]
+            for label, key in [("REAL", row.real), ("FAKE", row.fake)]:
+                source = root / "audio" / label / (label + "_" + pair + ".wav")
+                if (
+                    source.is_file()
+                    and not source.is_symlink()
+                    and sha(source) == required[key]
+                ):
+                    if not paths[key].exists():
+                        paths[key].hardlink_to(source)
+                    if sha(paths[key]) == required[key]:
+                        paths[key].with_suffix(".sha256").write_text(required[key])
+    log = out / "download_log.csv"
+
+    def event(key, status):
+        with log.open("a", newline="") as f:
+            writer = csv.writer(f)
+            if not f.tell():
+                writer.writerow(["source", "status"])
+            writer.writerow([key, status])
+
+    def cached(key):
+        p = paths[key]
+        receipt = p.with_suffix(".sha256")
+        if not p.is_file() or not receipt.exists():
+            return False
+        checksum = sha(p)
+        return checksum == receipt.read_text() and checksum == (
+            remote.get(key) or checksum
+        )
+
+    def store(key, stream, size):
+        p = paths[key]
+        if cached(key):
+            return
+        space(work, size)
+        tmp = p.with_suffix(".part")
+        with tmp.open("wb") as f:
+            shutil.copyfileobj(stream, f)
+        if tmp.stat().st_size != size:
+            raise EOFError("Неполный файл")
+        if remote.get(key) and sha(tmp) != remote[key]:
+            raise EOFError("Не совпала контрольная сумма Hugging Face")
+        tmp.replace(p)
+        p.with_suffix(".sha256").write_text(sha(p))
+        event(key, "получен")
+
+    missing = {k for k in plan.real if not cached(k)}
+    for k in paths:
+        if cached(k):
+            event(k, "проверен локально")
+    pending = [r for r in plan.itertuples() if not cached(r.fake)]
+    if pending and callable(token):
+        token = token()
+    space(work, sum(r.bytes for r in pending) + len(missing) * 1024**2)
+
+    def extract():
+        with requests.get(ARCHIVE, stream=True, timeout=(15, 120)) as response:
+            response.raise_for_status()
+            stream = response.raw
+            found = unpack(stream, missing, store)
+
+            if found != missing:
+                raise EOFError(
+                    f"Нет точного соответствия для {len(missing - found)} REAL"
+                )
+
+    validated_archive = work / "archive_verified"
+    if missing:
+        try:
+            with requests.head(ARCHIVE, allow_redirects=True, timeout=30) as header:
+                header.raise_for_status()
+                if int(header.headers.get("Content-Length", 0)) != 3867126697:
+                    raise ValueError(
+                        "Размер официального архива изменился. Проверьте источник."
+                    )
+            retry(extract)
+            validated_archive.write_text(ARCHIVE)
+        except Exception as exc:
+            summary["errors"].append(str(exc))
+            save()
+            raise
+    summary["status"].append("SOURCE_MATCHED")
+    save()
+
+    def fetch(key, size):
+        with requests.get(
+            hf_hub_url(REPO, key, repo_type="dataset", revision=REV),
+            headers={"Authorization": "Bearer " + token},
+            stream=True,
+            timeout=(15, 90),
+        ) as response:
+            response.raise_for_status()
+            store(key, response.raw, size)
+
+    for r in tqdm(plan.itertuples(), total=len(plan), desc="MLAAD RVC"):
+        if not cached(r.fake):
+            try:
+                retry(lambda: fetch(r.fake, r.bytes))
+            except Exception:
+                event(r.fake, "ошибка")
+                summary["errors"].append(r.fake)
+                save()
+                raise RuntimeError(
+                    "Ошибка загрузки. Проверьте доступ и повторите этап B."
+                ) from None
+    summary["status"].append("AUDIO_DOWNLOADED")
+    save()
+    return paths

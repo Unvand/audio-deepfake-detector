@@ -101,7 +101,7 @@ def figures(files):
         return ax
     ax=new('scores','Оценки исходных файлов','Файл','FAKE-score')
     ax.bar(range(len(files)),files.fake_score,color=['steelblue' if y==0 else 'orange' for y in files.true_label])
-    ax.set_xticks(range(len(files)),files.file_id.str[:8],rotation=60)
+    if len(files)<=30: ax.set_xticks(range(len(files)),files.file_id.str[:8],rotation=60)
     ax.axhline(.5,color='black',linestyle='--')
     ax=new('distribution','Распределение оценок','FAKE-score','Число файлов')
     for y,g in files.groupby('true_label'): ax.hist(g.fake_score,bins=np.linspace(0,1,21),alpha=.5,label=['REAL','FAKE'][y])
@@ -111,12 +111,12 @@ def figures(files):
         x,y,_=roc_curve(files.true_label,files.fake_score)
         ax.plot(x,y,marker='o')
     for col in ('pair_id','speaker_id'):
-        if col in files and files[col].notna().any():
+        if col in files and 0<files[col].nunique()<=30:
             ax=new(col,'Средние оценки по группам',col,'FAKE-score')
             files.groupby([col,'true_label']).fake_score.mean().unstack().plot.bar(ax=ax)
     wrong=files[files.true_label != files.fake_score.ge(.5).astype(int)]
     ax=new('errors','Ошибки при пороге 0,5','Файл','FAKE-score')
-    ax.bar(wrong.file_id.str[:8],wrong.fake_score)
+    ax.bar(wrong.file_id.str[:8] if len(wrong)<=30 else range(len(wrong)),wrong.fake_score)
     for col in ('n_segments','duration_seconds'):
         if col in files:
             ax=new(col,'Зависимость оценки от '+col,col,'FAKE-score')
@@ -193,27 +193,46 @@ def validate_manifest(root,old_hashes):
     return result
 
 
-def evaluate_new(root,run,old,parent,commit):
+def evaluate_new(root,run,old,parent,commit,*,mlaad=False):
     """Только явный вызов загружает модель. Предобработка идентична №18."""
     from . import arad_external as a
     import torch
     from transformers import Wav2Vec2Model
-    rows=validate_manifest(root,set(old.sha256))
+    if mlaad:
+        from . import mlaad_evaluation as me
+        _,_,reference=me.verified_plan(run.parents[2])
+        rows=me.validate_local(root,reference,old)
+        rows['book']=reference.book
+        rows['speaker_id']=reference.reader
+        rows['pair_id']=reference.pair_id
+        rows['attack_type']=reference.attack_type
+        rows['source_dataset']=reference.source_dataset
+        rows['file_id']=reference.file_id
+    else:
+        rows=validate_manifest(root,set(old.sha256))
     state,cfg=a.checkpoint(run)
     device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    encoder=Wav2Vec2Model.from_pretrained(cfg.model_id,revision=state['identity']['model_revision'])
-    model=a.restore(encoder,state,cfg,device)
+    print('CUDA',torch.cuda.is_available(),torch.cuda.get_device_name() if device.type=='cuda' else 'CPU')
+    model=None
+    def predict(batch):
+        nonlocal model
+        if model is None:
+            encoder=Wav2Vec2Model.from_pretrained(cfg.model_id,revision=state['identity']['model_revision'])
+            model=a.restore(encoder,state,cfg,device)
+        return a.external.evaluate_files(batch,model,cfg,device)
     config=dict(checkpoint=a.BEST,threshold=.5,preprocessing=a.AUDIO,aggregation='mean segment sigmoid score per file',
         manifest_sha256=sha(Path(root)/'manifest.csv'),git_commit=commit,model_revision=a.arad.MODEL_REV,
         timestamp=datetime.now(timezone.utc).isoformat(),device=str(device),batch_size=2,
         versions={k:version(k) for k in ('torch','transformers','numpy','pandas','soundfile','scipy','scikit-learn')},
-        encoder_sha256=model.encoder_sha256,input_sha256=dict(zip(rows.file_id,rows.sha256)))
+        encoder_sha256=state["identity"]["encoder_sha256"],input_sha256=dict(zip(rows.file_id,rows.sha256)))
+    if mlaad:
+        config.update(dataset='MLAAD RU RVC',audit=me.AUDIT,ready=me.READY,run_id=a.RUN)
     # Зафиксировать входные данные до вычисления прогнозов.
     audit=Path(parent)/('input_'+uuid4().hex);audit.mkdir(parents=True)
     rows.drop(columns='audio_path').to_csv(audit/'dataset_manifest.csv',index=False)
     (audit/'evaluation_config.json').write_text(json.dumps(config,indent=2))
-    files,segments=a.external.evaluate_files(rows,model,cfg,device)
-    if a.external.sha256_file(Path(run)/'best_model.pth')!=BEST_SHA or a.arad.encoder_digest(model.encoder)!=model.encoder_sha256:
+    files,segments=me.resume(rows,config,parent,predict) if mlaad else predict(rows)
+    if a.external.sha256_file(Path(run)/'best_model.pth')!=BEST_SHA or (model is not None and a.arad.encoder_digest(model.encoder)!=model.encoder_sha256):
         raise ValueError('Изменились веса')
     if sha(Path(root)/'manifest.csv')!=config['manifest_sha256']:
         raise ValueError('Manifest изменился во время оценки')
@@ -221,5 +240,7 @@ def evaluate_new(root,run,old,parent,commit):
     out=save_analysis(files,segments,config,parent,False)
     rows.drop(columns='audio_path').to_csv(out/'dataset_manifest.csv',index=False)
     pd.DataFrame([dict(dataset=name,**metrics(f)) for name,f in [('v1',old),('v2',files)]]).to_csv(out/'comparison.csv',index=False)
+    if mlaad:
+        me.report(out,files,config)
     (out/'checksums.json').write_text(json.dumps({p.name:sha(p) for p in out.iterdir() if p.name!='checksums.json'}))
     return out
