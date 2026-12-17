@@ -218,6 +218,74 @@ def generate_figures() -> None:
     plt.close(figure)
 
 
+def mlaad_figures() -> None:
+    """Рисунки 17–20 по сохранённым CSV, без обращения к WAV и модели."""
+    def rows(name):
+        with (EVIDENCE / f"mlaad21_{name}.csv").open(encoding="utf8") as stream:
+            return list(csv.DictReader(stream))
+
+    def canvas(height):
+        fig = Figure(figsize=(8, height), layout="constrained")
+        FigureCanvasAgg(fig)
+        ax = fig.subplots()
+        ax.spines[["right", "top"]].set_visible(False)
+        ax.tick_params(labelsize=12)
+        ax.set_axisbelow(True)
+        return fig, ax
+
+    def save(name):
+        fig.savefig(FIGURES / f"mlaad21_{name}.png", dpi=220, bbox_inches="tight")
+
+    colors = ["#205781", "#b54c22", "#137367", "#674b89"]
+    fig, ax = canvas(2.7)
+    durations = sorted(rows("duration_analysis"), key=lambda x: ["<4 с", "4–16 с", "≥16 с"].index(x["duration_group"]))
+    labels = ["До 4 с", "4 ≤ t < 16 с", "От 16 с"]
+    bars = ax.bar(labels, [100 * float(x["fpr"]) for x in durations], width=.56, color=colors[0])
+    ax.bar_label(bars, labels=[f"{v.get_height():.2f} %".replace(".", ",") for v in bars], padding=3, fontsize=12)
+    ax.set(ylim=(0, 90), ylabel="Ложные тревоги, %")
+    ax.grid(axis="y", alpha=.2)
+    save("duration")
+
+    fig, ax = canvas(3.7)
+    rho = {(r["true_label"], r[""]): r["fake_score"] for r in rows("audio_correlations")}
+    fields = ["silence", "seconds", "rms", "peak", "centroid", "flatness"]
+    for i, label in enumerate(["REAL", "RVC"]):
+        ax.barh([k + (i-.5)*.36 for k in range(6)], [float(rho[str(i), k]) for k in fields],
+                height=.34, label=label, color=colors[i])
+    ax.set_yticks(range(6), ["Доля тишины", "Длительность", "RMS", "Пик", "Центроид", "Плоскостность"])
+    ax.invert_yaxis()
+    ax.axvline(0, color="black", lw=.8)
+    ax.set_xlabel("Коэффициент Спирмена с FAKE-score", fontsize=12)
+    ax.grid(axis="x", alpha=.2)
+    ax.legend(loc="lower right", fontsize=12)
+    save("rho")
+
+    fig, ax = canvas(3.5)
+    modes = [r for r in rows("control_metrics") if r["mode"] != "repeat"]
+    for j, (key, label) in enumerate(zip(["accuracy", "f1", "recall", "fpr"], ["Accuracy", "F1", "Полнота RVC", "FPR"])):
+        ax.bar([i+(j-1.5)*.19 for i in range(4)], [100*float(r[key]) for r in modes],
+               width=.18, color=colors[j], label=label)
+    ax.set_xticks(range(4), ["Исходный", "A", "B", "C"])
+    ax.set(ylim=(0, 100), ylabel="Значение, %")
+    ax.grid(axis="y", alpha=.2)
+    ax.legend(ncol=4, loc="lower center", bbox_to_anchor=(.5, 1), fontsize=11)
+    save("metrics")
+
+    fig, ax = canvas(3.3)
+    delta = rows("deltas")
+    for i, label in enumerate(["REAL", "RVC"]):
+        ax.boxplot([[float(r["delta_"+mode]) for r in delta if r["true_label"] == str(i)] for mode in "ABC"],
+                   positions=[k+(i-.5)*.34 for k in range(3)], widths=.28, patch_artist=True,
+                   boxprops=dict(facecolor=colors[i]), medianprops=dict(color="white", linewidth=2),
+                   flierprops=dict(markersize=2, alpha=.4, markeredgecolor=colors[i]))
+        ax.plot([], [], color=colors[i], lw=7, label=label)
+    ax.set_xticks(range(3), list("ABC"))
+    ax.axhline(0, color="black", ls="--", lw=.8)
+    ax.set_ylabel("Изменение FAKE-score", fontsize=12)
+    ax.legend(ncol=2, loc="lower center", bbox_to_anchor=(.5, 1), fontsize=11)
+    save("delta")
+
+
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)
     for section in document.sections:
@@ -275,12 +343,21 @@ def _style_docx(path: Path, landscape: bool) -> None:
                             size = OxmlElement("w:sz")
                             props.append(size)
                         size.set(qn("w:val"), str(18 if landscape else 20))
+    # Подписи новых таблиц и рисунков остаются на странице с объектом.
+    for paragraph in document.paragraphs:
+        if paragraph.text.startswith(("Таблица 16 —", "Таблица 17 —", "Таблица 18 —")):
+            paragraph.paragraph_format.keep_with_next = True
+    for shape in list(document.inline_shapes)[16:]:
+        paragraph = next(shape._inline.iterancestors(qn("w:p")))
+        paragraph.get_or_add_pPr().get_or_add_keepNext().val = True
     document.save(path)
 
 
 def build_one(name: str, landscape: bool) -> None:
     if shutil.which("pandoc") is None:
         raise RuntimeError("Для Word-экспорта требуется Pandoc")
+    if name == "VKR_EXPERIMENT_RESULTS":
+        mlaad_figures()
     source = DOCS / f"{name}.md"
     output = DOCS / f"{name}.docx"
     with tempfile.TemporaryDirectory() as directory:
