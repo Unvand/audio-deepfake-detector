@@ -1,6 +1,6 @@
 # №22 · Тишина, длительность и маскирование
 
-[Открыть в Google Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/22_mlaad_silence_duration_analysis.ipynb). Статус — подготовлена диагностика. Данных о влиянии преобразований на реальную XLS-R эпохи 13 пока нет.
+[Открыть в Google Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/22_mlaad_silence_duration_analysis.ipynb). Статус — полный эксперимент завершён на Tesla T4. Итоги приведены ниже.
 
 ## Запуск
 
@@ -30,3 +30,9 @@
 Файлы *_results.csv и file_predictions.csv содержат before и after. Поле fake_score хранит оценку №19 для справки. Для B–D сравнивайте именно с before. comparison_metrics.csv и groups.csv показывают метрики и переходы на одном составе, pair_analysis.csv — разность RVC минус REAL. Группы длительности заданы по исходным файлам. В одноклассовых группах часть метрик не определена. EER рассчитывается как в №19 по ближайшей точке ROC. Итоговый реестр checksums.json покрывает файлы запуска, включая PNG. При отсутствии пригодных пар смотрите журнал исключений.
 
 Уменьшение FPR рассматривайте вместе с полнотой, ROC-AUC и парным ранжированием. Повторы одного сигнала зависимы, чтецов всего три, исходные частоты классов различаются. Это исследование чувствительности с фиксированными условиями. Для изменения рабочего детектора потребуются отдельная выборка разработки и новая независимая проверка.
+
+## Проверенные результаты №22
+
+[Полный запуск b83f1c1eee7f4fa6bf65ca55221d157e](https://drive.google.com/drive/folders/1htedoDLg4H-dyu7fmAtct6I9AgwZS2ZD) использовал версию 40f5e4a. Реестр SHA-256 4ac44a8fd49ef458c8ed08f17c5d1ee4be3ea644a1a978510a95ae61d6d1db03. Проверены все 24 суммы. [Пилот](https://drive.google.com/drive/folders/1t6tL4ToZNNb3bUy-4a5TUGK7ZV3cN-rX) проверен отдельно. [Все 39 полей для 22 режимов](evidence/mlaad22_metrics.csv) сверены с прогнозами. [Средние изменения по классам](evidence/mlaad22_delta.csv) получены группировкой delta по mode и true_label.
+
+A1 на 921 паре файлов дала 353 FP и 157 FN. D4 на 902 парах фрагментов дала 172 FP и 421 FN. C сравнивает 781 пару. В D2 решения сохранились, хотя у отдельных фрагментов отклонения превышали допуск проверки baseline. Подробности приведены в таблицах 19–23 и на рисунках 21–26 [отчёта](VKR_EXPERIMENT_RESULTS.md). Продолжение — [№23](MLAAD_PREPROCESSING_EVALUATION.md).

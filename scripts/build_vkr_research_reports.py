@@ -286,6 +286,57 @@ def mlaad_figures() -> None:
     save("delta")
 
 
+def silence_figures() -> None:
+    """Графики полного запуска №22, без прогонов модели."""
+    def read(name):
+        with (EVIDENCE / f"mlaad22_{name}.csv").open(encoding="utf8") as stream:
+            return {r["mode"]: r for r in csv.DictReader(stream)}
+
+    metrics, changes = read("metrics"), read("delta")
+
+    def plot(name, labels, lines, ylabel, bars=False):
+        fig = Figure(figsize=(8, 3.4), layout="constrained")
+        FigureCanvasAgg(fig)
+        ax = fig.subplots()
+        for i, (label, values) in enumerate(lines.items()):
+            if bars:
+                width = .8 / len(lines)
+                ax.bar([j + (i - (len(lines)-1)/2)*width for j in range(len(labels))],
+                       values, width=.94*width, label=label)
+            else:
+                ax.plot(range(len(labels)), values, marker=["o", "s", "^", "D"][i],
+                        linestyle=["-", "--", ":", "-."][i], label=label)
+        ax.set_xticks(range(len(labels)), labels, fontsize=12)
+        ax.set_ylabel(ylabel, fontsize=12)
+        ax.tick_params(axis="y", labelsize=11)
+        ax.grid(axis="y", alpha=.23)
+        ax.set_axisbelow(True)
+        ax.spines[["top", "right"]].set_visible(False)
+        if len(lines)>1:
+            ax.legend(ncol=3, loc="lower center", bbox_to_anchor=(.5,1), fontsize=11)
+        fig.savefig(FIGURES / f"mlaad22_{name}.png", dpi=200, bbox_inches="tight")
+
+    keys = ["fpr", "recall", "f1", "roc_auc"]
+    labels = ["Ложные тревоги", "Полнота RVC", "F1", "ROC-AUC"]
+    plot("trim", labels, {name: [float(metrics["A1"][prefix+k]) for k in keys]
+                          for name, prefix in [("До", "base_"), ("После A1", "")]}, "Значение", True)
+    times = ["0", "250", "500", "1000", "2000"]
+    plot("silence", [t+" мс" for t in times],
+         {label: [float(changes["B"+t][str(i)]) for t in times] for i,label in enumerate(["REAL","RVC"])},
+         "Среднее изменение FAKE-score")
+    plot("noise", [t+" мс" for t in times],
+         {label: [100*float(metrics[k+t]["fpr"]) for t in times] for k,label in [("B","Тишина"),("N","Шум")]},
+         "Ложные тревоги, %")
+    plot("duration", [f"{i} с" for i in range(1,5)],
+         {label: [float(metrics[f"C{i}"][k]) for i in range(1,5)] for k,label in [("fpr","FPR"),("roc_auc","ROC-AUC")]},
+         "Значение")
+    plot("padding", ["2 с", "3 с", "4 с (исходная)", "6 с"],
+         {"Изменение": [1e6*float(metrics[k]["mae"]) for k in ["D2","D2_3","D0","D2_6"]]},
+         "Среднее |Δ score| × 10⁶", True)
+    plot("standard", labels, {k: [float(metrics[k][key]) for key in keys] for k in ["D0","D3","D4"]},
+         "Значение", True)
+
+
 def _style_docx(path: Path, landscape: bool) -> None:
     document = Document(path)
     for section in document.sections:
@@ -345,7 +396,7 @@ def _style_docx(path: Path, landscape: bool) -> None:
                         size.set(qn("w:val"), str(18 if landscape else 20))
     # Подписи новых таблиц и рисунков остаются на странице с объектом.
     for paragraph in document.paragraphs:
-        if paragraph.text.startswith(("Таблица 16 —", "Таблица 17 —", "Таблица 18 —")):
+        if paragraph.text.startswith(tuple(f"Таблица {i} —" for i in range(16, 25))):
             paragraph.paragraph_format.keep_with_next = True
     for shape in list(document.inline_shapes)[16:]:
         paragraph = next(shape._inline.iterancestors(qn("w:p")))
@@ -358,6 +409,7 @@ def build_one(name: str, landscape: bool) -> None:
         raise RuntimeError("Для Word-экспорта требуется Pandoc")
     if name == "VKR_EXPERIMENT_RESULTS":
         mlaad_figures()
+        silence_figures()
     source = DOCS / f"{name}.md"
     output = DOCS / f"{name}.docx"
     with tempfile.TemporaryDirectory() as directory:
