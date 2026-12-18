@@ -215,7 +215,7 @@ def select_pilot(metadata: pd.DataFrame, *, seed: int = 42, per_class: int = 200
     indices_train, indices_validation = [], []
     rng = np.random.default_rng(seed)
     for label in ("real", "fake"):
-        indices = result.index[result.label.eq(label)].to_numpy()
+        indices = result.index[result.label.eq(label)].to_numpy(copy=True)
         rng.shuffle(indices)
         n_validation = min(len(indices) - 1, max(1, round(len(indices) * validation_fraction)))
         if n_validation < 1:

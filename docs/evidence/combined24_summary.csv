@@ -1,0 +1,13 @@
+split,dataset,label,sources,segments,seconds,median_window,under_25ms,weight
+test,ArAD,fake,3381,3381,8845.9389375,3.0,2,0.0
+test,ArAD,real,532,532,1396.4889375,3.0,0,0.0
+test,RuASD,fake,1000,3056,10219.8183125,4.0,2,0.0
+test,RuASD,real,1000,2093,6516.94865625,4.0,4,0.0
+train,ArAD,fake,10888,10888,28707.3586875,3.0,4,0.24999999999999997
+train,ArAD,real,1630,1630,4316.9975625,3.0,4,0.25
+train,RuASD,fake,4691,18076,62537.3685625,4.0,18,0.25
+train,RuASD,real,3863,7992,24847.1781875,4.0,19,0.25
+validation,ArAD,fake,2722,2722,7182.2590625,3.0,1,0.0
+validation,ArAD,real,408,408,1059.9549375,3.0,0,0.0
+validation,RuASD,fake,1181,4529,15676.142625,4.0,6,0.0
+validation,RuASD,real,972,1964,6103.03003125,4.0,6,0.0

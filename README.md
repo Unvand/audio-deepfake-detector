@@ -43,3 +43,7 @@ CNN пока не обучена: приложение честно показы
 ### Подготовка RuASD + ArAD
 
 [Блокнот №24 в Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/24_prepare_combined_dataset.ipynb) · [Запуск и восстановление](docs/COMBINED_DATASET.md) · [Материалы МФТИ](docs/DLS_SPEECH_REVIEW.md) · [Результаты №23](docs/VKR_EXPERIMENT_RESULTS.md)
+
+### XLS-R на RuASD и ArAD
+
+[Colab №25](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/25_combined_xlsr_training.ipynb) · [Пилот, сравнение A/B/C и Resume](docs/COMBINED_XLSR.md)
