@@ -47,3 +47,7 @@ CNN пока не обучена: приложение честно показы
 ### XLS-R на RuASD и ArAD
 
 [Colab №25](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/25_combined_xlsr_training.ipynb) · [Пилот, сравнение A/B/C и Resume](docs/COMBINED_XLSR.md)
+
+### Диагностика XLS-R C до fine-tuning
+
+[Открыть №26 в Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/26_combined_xlsr_external_evaluation.ipynb) · [Проверка весов, запуск и сравнение](docs/COMBINED_EXTERNAL.md)
