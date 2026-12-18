@@ -2,7 +2,7 @@
 
 [Открыть блокнот в Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/23_mlaad_preprocessing_evaluation.ipynb)
 
-Задача — сравнить снижение ложных тревог с потерей полноты. Модель xlsr_arad_frozen_v1 (XLS-R 300M, эпоха 13) работает в eval без градиентов. Порог 0,5 и веса неизменны. Это диагностика на уже исследованном наборе. Результаты полного №23 ещё не получены.
+Задача — сравнить снижение ложных тревог с потерей полноты. Модель xlsr_arad_frozen_v1 (XLS-R 300M, эпоха 13) работает в eval без градиентов. Порог 0,5 и веса неизменны. Это диагностика на уже исследованном наборе. [Полный №23](VKR_EXPERIMENT_RESULTS.md) завершён, см. таблицы 24–26.
 
 ## Запуск
 

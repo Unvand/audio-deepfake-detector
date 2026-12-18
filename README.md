@@ -39,3 +39,7 @@ CNN пока не обучена: приложение честно показы
 - [Оценка XLS-R и диагностическое сравнение с CNN на тех же REAL/RVC файлах](audio_deepfake_detector/notebooks/11_xlsr_evaluate.ipynb)
 
 Новые Word-отчёты воспроизводятся из Markdown и обезличенных чисел командой `python scripts/build_vkr_research_reports.py` (нужны `pandoc`, `python-docx`, `matplotlib`). Официальный протокол SSD-PT можно пересчитать без аудио командой `python scripts/analyze_ssd_pt_protocol.py SSD_PT_protocols.zip`.
+
+### Подготовка RuASD + ArAD
+
+[Блокнот №24 в Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/24_prepare_combined_dataset.ipynb) · [Запуск и восстановление](docs/COMBINED_DATASET.md) · [Материалы МФТИ](docs/DLS_SPEECH_REVIEW.md) · [Результаты №23](docs/VKR_EXPERIMENT_RESULTS.md)
