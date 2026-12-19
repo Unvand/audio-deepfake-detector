@@ -43,6 +43,8 @@ class Config:
     codec: float = 0.0
     resample: float = 0.0
     pauses: float = 0.0
+    band: float = 0.0
+    room: float = 0.0
 
     def __post_init__(self):
         check(
@@ -68,7 +70,15 @@ class Config:
         check(
             all(
                 0 <= p <= 1
-                for p in (self.noise, self.gain, self.codec, self.resample, self.pauses)
+                for p in (
+                    self.noise,
+                    self.gain,
+                    self.codec,
+                    self.resample,
+                    self.pauses,
+                    self.band,
+                    self.room,
+                )
             ),
             "Вероятности от 0 до 1",
         )
@@ -76,6 +86,16 @@ class Config:
 
 def augment(x, cfg, rng):
     """Только валидный сигнал train. Функция не получает метку и корпус."""
+    if cfg.band and rng.random() < cfg.band:
+        from scipy.signal import butter, sosfilt
+
+        x = sosfilt(butter(4, rng.uniform(3200, 7000), fs=16000, output="sos"), x)
+    if cfg.room and rng.random() < cfg.room:
+        from scipy.signal import fftconvolve
+
+        ir = rng.normal(size=4800) * np.exp(-np.arange(4800) / 700) * 0.02
+        ir[0] = 1
+        x = fftconvolve(x, ir)[: len(x)]
     if rng.random() < cfg.pauses and len(x) >= 3200:
         energy = np.mean(x[: len(x) // 320 * 320].reshape(-1, 320) ** 2, axis=1)
         silent = np.flatnonzero(energy[2:-2] < energy.max() * 1e-4) + 2
@@ -126,6 +146,8 @@ class Audio(Dataset):
                 self.cfg.codec,
                 self.cfg.resample,
                 self.cfg.pauses,
+                self.cfg.band,
+                self.cfg.room,
             )
         ):
             rng = np.random.default_rng([self.cfg.seed, self.epoch, i + self.offset])
