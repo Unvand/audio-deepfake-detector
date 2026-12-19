@@ -50,7 +50,7 @@ CNN пока не обучена: приложение честно показы
 
 ### Диагностика XLS-R C до fine-tuning
 
-[Открыть №26 в Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/26_combined_xlsr_external_evaluation.ipynb) · [Проверка весов, запуск и сравнение](docs/COMBINED_EXTERNAL.md)
+[Открыть №26 в Colab](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/26_combined_xlsr_external_evaluation.ipynb) · [Проверка весов, запуск и сравнение](docs/COMBINED_EXTERNAL.md) · [Результаты №26](docs/evidence/combined26_metrics.csv)
 
 ### №27 · Частичное дообучение XLS-R
 

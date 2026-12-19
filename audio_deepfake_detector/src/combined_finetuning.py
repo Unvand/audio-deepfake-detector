@@ -24,10 +24,10 @@ from .training_metrics import aggregate_source_scores
 @dataclass(frozen=True)
 class Config:
     layers: int = 2
-    epochs: int = 10
-    patience: int = 3
-    encoder_lr: float = 1e-5
-    head_lr: float = 1e-4
+    epochs: int = 5
+    patience: int = 2
+    encoder_lr: float = 2e-6
+    head_lr: float = 2e-5
     decay: float = 1e-4
     dropout: float = 0.2
     batch: int = 2
@@ -356,6 +356,19 @@ def optimize(model, cfg, steps):
     return opt, torch.optim.lr_scheduler.LambdaLR(opt, factor)
 
 
+def verify_frozen(baseline):
+    """Контроль №25 по файлам каждого корпуса до обновления весов."""
+    expected = {
+        "RuASD": [[928, 44], [30, 1151]],
+        "ArAD": [[345, 63], [133, 2588]],
+    }
+    check(
+        abs(baseline["criterion"] - 0.9661848692935812) < 1e-6
+        and all(baseline["files"][k]["confusion"] == v for k, v in expected.items()),
+        "Исходная C не воспроизведена. Проверьте validation и версию кода.",
+    )
+
+
 def run(model, d, data, cfg, root, commit, device):
     """Запускать на свежей копии C. Один шаг соответствует накопленному батчу."""
     root.mkdir(parents=True, exist_ok=True)
@@ -386,13 +399,12 @@ def run(model, d, data, cfg, root, commit, device):
         start = json.loads(initial.read_text())
         check(start["identity"] == ident, "Другой RUN_ID")
         baseline = start["baseline"]
+        if len(valid) == 9610:
+            verify_frozen(baseline)
     else:
         baseline = validate(model, valid, data, cfg, device)
         if len(valid) == 9610:
-            check(
-                abs(baseline["criterion"] - 0.9661848692935812) < 1e-5,
-                "Исходная C не воспроизведена",
-            )
+            verify_frozen(baseline)
         c.write_json(initial, {"identity": ident, "baseline": baseline})
     print("Frozen, F1", baseline["criterion"])
     if not cfg.layers:

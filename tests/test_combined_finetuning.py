@@ -153,3 +153,17 @@ def test_pool_matches_frozen():
     h = model.encoder(x, mask.long()).last_hidden_state
     expected = model.head(f.c.pool(h, torch.tensor([[True, False], [True, True]])))
     torch.testing.assert_close(model(x, n), expected.flatten())
+
+
+def test_frozen_per_corpus_control():
+    baseline = {
+        "criterion": 0.9661848692935812,
+        "files": {
+            "RuASD": {"confusion": [[928, 44], [30, 1151]]},
+            "ArAD": {"confusion": [[345, 63], [133, 2588]]},
+        },
+    }
+    f.verify_frozen(baseline)
+    baseline["files"]["RuASD"]["confusion"][0] = [929, 43]
+    with pytest.raises(ValueError, match="Исходная C"):
+        f.verify_frozen(baseline)
