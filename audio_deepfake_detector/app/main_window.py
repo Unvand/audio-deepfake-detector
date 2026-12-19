@@ -62,6 +62,7 @@ class MainWindow(QMainWindow):
         self._build_tabs()
         root.addWidget(self.tabs, 1)
         self.settings = QSettings("Unvand", "audio-deepfake-detector")
+        self.menuBar().addAction("Детектор XLS-R · C").triggered.connect(self.open_detector)
         help_menu = self.menuBar().addMenu("Справка")
         help_menu.addAction("Руководство пользователя").triggered.connect(
             lambda: open_help(self, "Руководство пользователя", GUIDE)
@@ -70,6 +71,12 @@ class MainWindow(QMainWindow):
             lambda: open_help(self, "О программе", ABOUT)
         )
         self._apply_theme(self.settings.value("appearance/theme", "light") == "dark")
+
+    def open_detector(self):
+        from .detector import Panel
+        dialog = Panel(self)
+        dialog.exec()
+        dialog.deleteLater()
 
     def _apply_theme(self, dark: bool) -> None:
         self.dark_theme = dark
