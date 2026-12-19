@@ -55,3 +55,15 @@ CNN пока не обучена: приложение честно показы
 ### №27 · Частичное дообучение XLS-R
 
 [Colab №27](https://colab.research.google.com/github/Unvand/audio-deepfake-detector/blob/main/audio_deepfake_detector/notebooks/27_combined_xlsr_finetuning.ipynb) · [Пилот и Resume](docs/COMBINED_FINETUNING.md) · [Методика и источники](docs/VKR_XLSR_FINETUNING.md)
+
+## Возвращение к ВКР
+
+Начните с [состояния проекта и порядка Resume](docs/VKR_PROJECT_RESUME.md). На момент аудита FT2 остановлен на третьей эпохе. №28 оставить закрытым. [Контекст новой сессии](VKR_CONTEXT_FOR_NEW_CHAT.md) · [Исследования](docs/VKR_NEXT_RESEARCH.md) · [Платформы](docs/PLATFORMS.md) · [Теория](docs/VKR_THEORY.docx) · [Вопросы](docs/VKR_DEFENSE.docx) · [Слайды](docs/VKR_DEFENSE.pptx).
+
+Для локальной C выполните в venv `python -m pip install -r requirements-detector.txt`, затем `python main.py`. Выберите пункт «Детектор XLS-R · C» рядом со справкой. Файлы C/15 берутся со своего Drive, список указан в документе Resume. Для QtMultimedia под Linux может потребоваться установка системных библиотек. Не публикуйте результаты частных записей.
+
+Воспроизведение проверок из корня проекта
+
+- `python scripts/shortcut_study.py PATH_23/file_predictions.csv PATH_26_MLAAD/file_predictions.csv`
+- `python -m scripts.bench_c models/C PATH_VALIDATION_BLOCKS`
+- `python -m scripts.build_defense` с Pandoc, python-pptx, python-docx и matplotlib

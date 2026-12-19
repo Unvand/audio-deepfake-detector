@@ -1,11 +1,12 @@
 """Отдельная панель диагностики C."""
 
-import json, csv
-from pathlib import Path
-from PyQt6 import QtWidgets as w
-from PyQt6.QtCore import QThread, pyqtSignal, QUrl
+import csv
+import json
+
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
+from PyQt6 import QtWidgets as w
+from PyQt6.QtCore import QThread, QUrl, pyqtSignal
 
 
 class Job(QThread):
@@ -14,7 +15,7 @@ class Job(QThread):
 
     def run(self):
         try:
-            from ..src.desktop_c import load, analyze
+            from ..src.desktop_c import analyze, load
 
             model = load(self.folder, self.device, self.message.emit)
             for path in self.paths:
@@ -22,14 +23,18 @@ class Job(QThread):
                     break
                 try:
                     row = analyze(
-                        path, model, self.isInterruptionRequested, self.message.emit
+                        path,
+                        model,
+                        self.isInterruptionRequested,
+                        self.message.emit,
+                        preview=True,
                     )
                     self.result.emit(dict(row, path=path))
                 except InterruptedError:
                     break
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 — граница обработчика Qt
                     self.message.emit(f"{path}: {exc}")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — граница обработчика Qt
             self.message.emit(str(exc))
 
 
@@ -110,7 +115,9 @@ class Panel(w.QDialog):
             self.player.stop()
         fig = self.canvas.figure
         fig.clear()
-        ax = fig.subplots()
+        ax, mel = fig.subplots(1, 2)
+        mel.imshow(self.rows[i]["mel"], origin="lower", aspect="auto", cmap="magma")
+        mel.set(title="Mel · первое окно", xlabel="Кадр (10 мс)", ylabel="Полоса")
         s = self.rows[i]["segments"]
         ax.bar(
             [4 * j for j in range(len(s))],
@@ -127,7 +134,7 @@ class Panel(w.QDialog):
         if not self.rows:
             return
         try:
-            from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+            from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 
             if not self.player:
                 self.player = QMediaPlayer(self)
@@ -140,7 +147,7 @@ class Panel(w.QDialog):
                     QUrl.fromLocalFile(self.rows[self.list.currentRow()]["path"])
                 )
                 self.player.play()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — граница обработчика Qt
             self.log.appendPlainText(str(exc))
 
     def export(self):
@@ -151,7 +158,9 @@ class Panel(w.QDialog):
         )[0]
         if not name:
             return
-        rows = [{k: v for k, v in r.items() if k != "path"} for r in self.rows]
+        rows = [
+            {k: v for k, v in r.items() if k not in ("path", "mel")} for r in self.rows
+        ]
         try:
             with open(name, "x", encoding="utf8", newline="") as f:
                 if name.lower().endswith(".csv"):

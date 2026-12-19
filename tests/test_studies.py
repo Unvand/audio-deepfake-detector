@@ -1,7 +1,9 @@
 import json
 from pathlib import Path
+
 import numpy as np
 import torch
+
 from audio_deepfake_detector.src import studies as s
 
 
@@ -37,3 +39,22 @@ def test_pool_padding():
             torch.tensor([[1.0, 2.0, 0.0], [1.0, 2.0, 10.0]]), torch.tensor([2, 2])
         )
         torch.testing.assert_close(out[0], out[1])
+
+
+def test_desktop_segment_alignment(monkeypatch, tmp_path):
+    import soundfile as sf
+
+    from audio_deepfake_detector.src import desktop_c
+
+    path = tmp_path / "x.wav"
+    sf.write(path, np.zeros(256399), 16000)
+    seen = []
+
+    def mock(x, model, mode):
+        seen.append(len(x))
+        return {"scores": [0.5] * 4}
+
+    monkeypatch.setattr(desktop_c.e, "predict", mock)
+    result = desktop_c.analyze(path, None, preview=True)
+    assert result["mel"].shape[0] == 64
+    assert seen == [256000] and result["label"] == "FAKE"

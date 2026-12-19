@@ -1,9 +1,13 @@
 """Локальная C/15. Аудио не передаётся на сервер."""
 
-import json, sys, time
+import json
+import sys
+import time
 from pathlib import Path
+
 import numpy as np
 import torch
+
 from . import combined_external as e
 
 
@@ -22,7 +26,7 @@ def load(folder, device="auto", status=print):
     return enc.eval().requires_grad_(False).to(device), head.to(device)
 
 
-def analyze(path, model, cancel=lambda: False, status=lambda x: None):
+def analyze(path, model, cancel=lambda: False, status=lambda x: None, preview=False):
     start = time.perf_counter()
     x, sr = e.decode_audio(Path(path))
     y = e.resample_mono(x, sr, 16000)
@@ -34,17 +38,25 @@ def analyze(path, model, cancel=lambda: False, status=lambda x: None):
         scores.extend(e.predict(y[i : i + 256000], model, "Baseline")["scores"])
     e.check(bool(scores), "Короче 25 мс")
     s = float(np.mean(scores))
-    return dict(
-        file=Path(path).name,
-        model="C/15",
-        sha256=e.HEAD,
-        rate=sr,
-        seconds=len(y) / 16000,
-        score=s,
-        label="FAKE" if s >= 0.5 else "REAL",
-        segments=scores,
-        rtf=(time.perf_counter() - start) / (len(y) / 16000),
-    )
+    result = {
+        "file": Path(path).name,
+        "model": "C/15",
+        "sha256": e.HEAD,
+        "rate": sr,
+        "seconds": len(y) / 16000,
+        "score": s,
+        "label": "FAKE" if s >= 0.5 else "REAL",
+        "segments": scores,
+        "rtf": (time.perf_counter() - start) / (len(y) / 16000),
+    }
+    if preview:
+        import librosa
+
+        power = librosa.feature.melspectrogram(
+            y=y[:64000], sr=16000, n_fft=400, hop_length=160, n_mels=64
+        )
+        result["mel"] = librosa.power_to_db(power, ref=np.max)
+    return result
 
 
 if __name__ == "__main__":
@@ -55,12 +67,12 @@ if __name__ == "__main__":
     x = x.mean(1)
     print(
         json.dumps(
-            dict(
-                rate=sr,
-                seconds=len(x) / sr,
-                wave=x[:: max(1, len(x) // 800)].tolist(),
-                spectrum=np.abs(np.fft.rfft(x[:2048])).tolist()[:256],
-            )
+            {
+                "rate": sr,
+                "seconds": len(x) / sr,
+                "wave": x[:: max(1, len(x) // 800)].tolist(),
+                "spectrum": np.abs(np.fft.rfft(x[:2048])).tolist()[:256],
+            }
         ),
         flush=True,
     )

@@ -62,8 +62,8 @@ class MainWindow(QMainWindow):
         self._build_tabs()
         root.addWidget(self.tabs, 1)
         self.settings = QSettings("Unvand", "audio-deepfake-detector")
-        self.menuBar().addAction("Детектор XLS-R · C").triggered.connect(self.open_detector)
         help_menu = self.menuBar().addMenu("Справка")
+        self.menuBar().addAction("Детектор XLS-R · C").triggered.connect(self.open_detector)
         help_menu.addAction("Руководство пользователя").triggered.connect(
             lambda: open_help(self, "Руководство пользователя", GUIDE)
         )

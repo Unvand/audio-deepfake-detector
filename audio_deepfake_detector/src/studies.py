@@ -1,12 +1,17 @@
 """Опытные протоколы после №27. Все входы оценки отделены от оптимизации."""
 
-import json, shutil, subprocess
-from pathlib import Path
+import json
+import shutil
+import subprocess
+
 import numpy as np
 import pandas as pd
 import torch
 from torch import nn
-from . import combined_finetuning as ft, combined_external as ext, combined_xlsr as c
+
+from . import combined_external as ext
+from . import combined_finetuning as ft
+from . import combined_xlsr as c
 from .combined_dataset import check
 
 FT = "training_combined_ft_v1/runs/combined_ft2_safe_v2/full/FT2"
@@ -65,26 +70,26 @@ def inspect(base):
 def aggregate(x):
     x = np.sort(x)
     k = len(x) // 10
-    return dict(
-        mean=x.mean(),
-        median=np.median(x),
-        maximum=x.max(),
-        q90=np.quantile(x, 0.9),
-        trim=x[k : len(x) - k].mean(),
-        top3=x[-3:].mean(),
-    )
+    return {
+        "mean": x.mean(),
+        "median": np.median(x),
+        "maximum": x.max(),
+        "q90": np.quantile(x, 0.9),
+        "trim": x[k : len(x) - k].mean(),
+        "top3": x[-3:].mean(),
+    }
 
 
 def calibrate(d, out):
+    import matplotlib.pyplot as plt
+    from scipy.optimize import minimize_scalar
+    from scipy.special import expit, logit
     from sklearn.metrics import (
-        roc_curve,
+        brier_score_loss,
         det_curve,
         precision_recall_curve,
-        brier_score_loss,
+        roc_curve,
     )
-    from scipy.special import expit, logit
-    from scipy.optimize import minimize_scalar
-    import matplotlib.pyplot as plt
 
     f = d.groupby(["dataset", "sample_id", "label_id"], as_index=False).score.mean()
     # Детерминированные непересекающиеся половины по файлам
@@ -96,7 +101,7 @@ def calibrate(d, out):
         bounds=(0.05, 20),
         method="bounded",
     ).x
-    x, r, th = roc_curve(y[fit], expit(z[fit] / t), drop_intermediate=False)
+    x, _r, th = roc_curve(y[fit], expit(z[fit] / t), drop_intermediate=False)
     threshold = th[np.where(x <= 0.05)[0][-1]]
     fig, axes = plt.subplots(1, 3, figsize=(12, 4))
     result = {
@@ -118,13 +123,13 @@ def calibrate(d, out):
             )
             ax.set_title(title)
             ax.legend()
-        result[name] = dict(
-            brier=brier_score_loss(a, s),
-            ece=ece,
-            eer=ext.r.equal_error_rate(a, s),
-            uncertain=int((abs(s - 0.5) < 0.1).sum()),
-            fpr=float((s[a == 0] >= threshold).mean()),
-        )
+        result[name] = {
+            "brier": brier_score_loss(a, s),
+            "ece": ece,
+            "eer": ext.r.equal_error_rate(a, s),
+            "uncertain": int((abs(s - 0.5) < 0.1).sum()),
+            "fpr": float((s[a == 0] >= threshold).mean()),
+        }
     fig.savefig(out / "curves.png")
     print(result)
     c.write_json(out / "calibration.json", result)
@@ -272,13 +277,13 @@ def trial(model, d, data, root, mode, pilot):
         ft.publish(
             root,
             str(epoch),
-            dict(
-                weights=ft.delta(model),
-                opt=opt.state_dict(),
-                epoch=epoch,
-                step=0,
-                metrics=metrics,
-            ),
+            {
+                "weights": ft.delta(model),
+                "opt": opt.state_dict(),
+                "epoch": epoch,
+                "step": 0,
+                "metrics": metrics,
+            },
         )
 
 
@@ -335,7 +340,7 @@ def predict(d, base, data, model, out, kind):
                         alter(x, kind), (model.encoder, model.head), "Baseline"
                     )["scores"][0]
                 )
-            c.write_json(path, dict(ids=ids, values=values, sha=c.key(values)))
+            c.write_json(path, {"ids": ids, "values": values, "sha": c.key(values)})
         obj = json.loads(path.read_text())
         check(
             obj["ids"] == ids
@@ -403,16 +408,16 @@ def experiment(base, num, mode, pilot, commit, external=False, seal=""):
         check(seal == "FINAL_C_015" and not pilot, "Закрытый протокол")
     if num == 29:
         check(inspect(base)[0] and not pilot, "Сначала завершите №27")
-    spec = dict(
-        num=num,
-        mode=mode,
-        pilot=pilot,
-        commit=commit,
-        head=ext.HEAD,
-        seed=42,
-        protocol=c.PROTOCOL,
-        external=external,
-    )
+    spec = {
+        "num": num,
+        "mode": mode,
+        "pilot": pilot,
+        "commit": commit,
+        "head": ext.HEAD,
+        "seed": 42,
+        "protocol": c.PROTOCOL,
+        "external": external,
+    }
     if num == 29:
         spec["ft"] = c.file_sha256(base / FT / "best.pth")
     out = base / "studies_v1" / str(num) / c.key(spec)
@@ -447,7 +452,7 @@ def experiment(base, num, mode, pilot, commit, external=False, seal=""):
                     == actual["files"][k]["confusion"],
                     "FT2 validation",
                 )
-            c.write_json(out / "validation.json", dict(C=frozen, FT2=actual))
+            c.write_json(out / "validation.json", {"C": frozen, "FT2": actual})
             if external:
                 for name in ("private", "mlaad"):
                     rows, _ = (
